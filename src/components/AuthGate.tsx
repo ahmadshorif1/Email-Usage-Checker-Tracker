@@ -8,7 +8,6 @@ import {
   Link2,
   LogOut,
   ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { extractSpreadsheetId } from '../lib/validation';
@@ -29,9 +28,11 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
       <header className="border-b border-slate-200 bg-white px-6 py-4">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
-              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-            </div>
+            <img
+              src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
+              alt="Email Usage Checker & Tracker logo"
+              className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white"
+            />
             <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
               Email Usage Checker &amp; Tracker
             </span>
@@ -195,9 +196,11 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
       <header className="border-b border-slate-200 bg-white px-6 py-4">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
-              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-            </div>
+            <img
+              src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
+              alt="Email Usage Checker & Tracker logo"
+              className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white"
+            />
             <span className="text-base font-bold tracking-tight text-slate-900">
               Email Usage Checker &amp; Tracker
             </span>
