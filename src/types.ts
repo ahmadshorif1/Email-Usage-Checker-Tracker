@@ -1,0 +1,127 @@
+export type UserRole = 'ADMIN' | 'USER';
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING';
+export type SectorStatus = 'ACTIVE' | 'INACTIVE';
+export type RecordStatus = 'ACTIVE' | 'ARCHIVED';
+
+export type ActivityAction =
+  | 'LOGIN'
+  | 'EMAIL_CHECK'
+  | 'EMAIL_REGISTER'
+  | 'DUPLICATE_ATTEMPT'
+  | 'EMAIL_SEARCH'
+  | 'EMAIL_UPDATE'
+  | 'EMAIL_ARCHIVE'
+  | 'EMAIL_RESTORE'
+  | 'SECTOR_CREATE'
+  | 'SECTOR_UPDATE'
+  | 'USER_CREATE'
+  | 'USER_STATUS_CHANGE'
+  | 'SETTINGS_UPDATE';
+
+export type NavPage =
+  | 'dashboard'
+  | 'checker'
+  | 'records'
+  | 'sectors'
+  | 'users'
+  | 'activity'
+  | 'settings';
+
+export interface SheetUser {
+  rowIndex: number; // 1-indexed sheet row
+  userId: string;
+  googleEmail: string;
+  displayName: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+  lastLogin: string;
+  addedBy: string;
+}
+
+export interface SheetSector {
+  rowIndex: number;
+  sectorId: string;
+  sectorName: string;
+  normalizedSectorName: string;
+  description: string;
+  status: SectorStatus;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+}
+
+export interface SheetEmailRecord {
+  rowIndex: number;
+  recordId: string;
+  email: string;
+  normalizedEmail: string;
+  sectorId: string;
+  sectorName: string;
+  notes: string;
+  status: RecordStatus;
+  createdAt: string;
+  createdBy: string;
+  createdByEmail: string;
+  updatedAt: string;
+}
+
+export interface SheetActivityLog {
+  rowIndex: number;
+  logId: string;
+  action: ActivityAction;
+  email: string;
+  sectorName: string;
+  result: string;
+  userEmail: string;
+  timestamp: string;
+  details: string;
+}
+
+export interface SheetSetting {
+  rowIndex: number;
+  key: string;
+  value: string;
+  description: string;
+}
+
+export interface ApiResponse<T = Record<string, unknown>> {
+  success: boolean;
+  status: 'AVAILABLE' | 'DUPLICATE' | 'OK' | 'UNAUTHORIZED' | 'ERROR';
+  message: string;
+  data?: T;
+}
+
+export interface CheckResultData {
+  email: string;
+  normalizedEmail: string;
+  sectorId: string;
+  sectorName: string;
+  notes: string;
+  checkedAt: string;
+  checkedBy: string;
+  existingRecord?: SheetEmailRecord;
+}
+
+export interface DatabaseSnapshot {
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  spreadsheetUrl: string;
+  users: SheetUser[];
+  sectors: SheetSector[];
+  records: SheetEmailRecord[];
+  logs: SheetActivityLog[];
+  settings: SheetSetting[];
+  lastSyncedAt: string;
+}
+
+export interface ConfirmationState {
+  isOpen: boolean;
+  title: string;
+  description: string;
+  details?: Array<{ label: string; value: string }>;
+  confirmLabel: string;
+  variant: 'primary' | 'danger' | 'warning';
+  isProcessing?: boolean;
+  onConfirm: () => Promise<void> | void;
+}

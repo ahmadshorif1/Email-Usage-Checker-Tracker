@@ -1,0 +1,351 @@
+import React, { useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  FileSpreadsheet,
+  Link2,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { extractSpreadsheetId } from '../lib/validation';
+
+interface SignedOutScreenProps {
+  onSignIn: () => void;
+  isSigningIn: boolean;
+  notice: string | null;
+}
+
+export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
+  onSignIn,
+  isSigningIn,
+  notice,
+}) => {
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <header className="border-b border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
+              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+            </div>
+            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              Email Usage Checker &amp; Tracker
+            </span>
+          </div>
+          <span className="text-xs font-medium text-slate-500 hidden sm:inline">
+            Google Sheets Database Edition
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-6 py-12 lg:py-16">
+        <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
+          <div className="flex flex-col justify-center lg:col-span-7">
+            <p className="text-sm font-semibold text-blue-700">
+              Centralized Email Registry
+            </p>
+            <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
+              Smart Email Management. Track Every Usage. Prevent Duplicates.
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
+              Connect your Google account to verify whether an email address is already registered in a specific sector. Powered directly by a shared Google Sheets database—same email allowed across different sectors, blocked twice in the same sector.
+            </p>
+
+            {notice && (
+              <div className="mt-6 flex max-w-xl items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+              <GoogleSignInButton
+                onClick={onSignIn}
+                disabled={isSigningIn}
+                label={isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+              />
+              <p className="text-xs text-slate-500">
+                Requests Google Sheets access to read and update your team&apos;s database.
+              </p>
+            </div>
+
+            <div className="mt-10 grid max-w-xl grid-cols-1 gap-6 border-t border-slate-200 pt-8 sm:grid-cols-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Per-Sector Rules</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Prevents duplicate email-sector pairs while allowing reuse across separate sectors.
+                </p>
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Sheets-Only Storage</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Stores Users, Sectors, Email_Records, Activity_Logs, and Settings in one spreadsheet.
+                </p>
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Multi-User Roles</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Checks every signed-in account against the Users tab for Admin or User access.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Database Schema Ready
+                </h2>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Signing in lets you create or connect <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with five structured worksheets:
+                </p>
+                <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
+                  {[
+                    { name: 'Users', desc: 'Authorized accounts, roles, and statuses' },
+                    { name: 'Sectors', desc: 'Facebook, YouTube, Fiverr, Google Account, and more' },
+                    { name: 'Email_Records', desc: 'Normalized email + sector registry' },
+                    { name: 'Activity_Logs', desc: 'Checks, registrations, duplicates, and admin changes' },
+                    { name: 'Settings', desc: 'Non-sensitive application preferences' },
+                  ].map((sheet) => (
+                    <li key={sheet.name} className="flex items-start justify-between gap-4 py-3">
+                      <span className="font-mono text-xs font-semibold text-slate-900">
+                        {sheet.name}
+                      </span>
+                      <span className="text-right text-xs text-slate-500">{sheet.desc}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-6 flex items-center gap-2 text-xs text-slate-500">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span>Tokens remain in memory only and are never saved to browser storage.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+interface ConnectSpreadsheetProps {
+  userEmail: string;
+  userName: string;
+  defaultInput: string;
+  isLoading: boolean;
+  error: string | null;
+  onCreateNew: () => void;
+  onConnectExisting: (spreadsheetId: string) => void;
+  onSignOut: () => void;
+}
+
+export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
+  userEmail,
+  userName,
+  defaultInput,
+  isLoading,
+  error,
+  onCreateNew,
+  onConnectExisting,
+  onSignOut,
+}) => {
+  const [input, setInput] = useState(defaultInput);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    const id = extractSpreadsheetId(input);
+    if (!id) {
+      setLocalError('Paste a valid Google Sheets URL or Spreadsheet ID.');
+      return;
+    }
+    onConnectExisting(id);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <header className="border-b border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
+              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+            </div>
+            <span className="text-base font-bold tracking-tight text-slate-900">
+              Email Usage Checker &amp; Tracker
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-semibold text-slate-900">{userName}</p>
+              <p className="text-xs text-slate-500">{userEmail}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-6 py-12">
+        <div className="w-full">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Connect your Google Sheets database
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
+            Select a shared <span className="font-mono text-xs text-slate-900">Email_Usage_Checker_DB</span> spreadsheet so all authorized users synchronize against one central ledger, or create a brand-new database spreadsheet in your Google Drive.
+          </p>
+
+          {(error || localError) && (
+            <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+              <span>{localError || error}</span>
+            </div>
+          )}
+
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6">
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                  <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="mt-4 text-base font-semibold text-slate-900">
+                  Create new spreadsheet
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  Creates <span className="font-mono text-xs text-slate-900">Email_Usage_Checker_DB</span> with all 5 tabs, formatted headers, 9 default sectors, default settings, and registers your Google account as the first Administrator.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onCreateNew}
+                disabled={isLoading}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+              >
+                <Database className="h-4 w-4" aria-hidden="true" />
+                {isLoading ? 'Creating database...' : 'Create Email_Usage_Checker_DB'}
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmit}
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6"
+            >
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <Link2 className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="mt-4 text-base font-semibold text-slate-900">
+                  Connect existing spreadsheet
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  Paste the URL or ID of an existing shared spreadsheet. Missing tabs or headers are initialized automatically without overwriting existing records.
+                </p>
+                <div className="mt-4">
+                  <label htmlFor="spreadsheet-input" className="block text-xs font-semibold text-slate-700">
+                    Google Sheets URL or Spreadsheet ID
+                  </label>
+                  <input
+                    id="spreadsheet-input"
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 disabled:opacity-60"
+              >
+                {isLoading ? 'Connecting...' : 'Connect Spreadsheet'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+interface AccessDeniedProps {
+  userEmail: string;
+  spreadsheetUrl: string;
+  reason: string;
+  onSwitchSpreadsheet: () => void;
+  onRetry: () => void;
+  onSignOut: () => void;
+}
+
+export const AccessDeniedScreen: React.FC<AccessDeniedProps> = ({
+  userEmail,
+  spreadsheetUrl,
+  reason,
+  onSwitchSpreadsheet,
+  onRetry,
+  onSignOut,
+}) => {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-8">
+        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-700">
+          <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h1 className="mt-4 text-xl font-bold text-slate-900">Access denied</h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">{reason}</p>
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+          <span className="text-slate-500">Signed-in Google account: </span>
+          <span className="font-mono font-semibold text-slate-900">{userEmail}</span>
+        </div>
+        <p className="mt-4 text-xs leading-relaxed text-slate-500">
+          Ask an active administrator to add your Google email with status <span className="font-mono font-medium text-slate-700">ACTIVE</span> inside the <span className="font-mono font-medium text-slate-700">Users</span> worksheet of the shared database spreadsheet.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 whitespace-nowrap"
+          >
+            Check access again
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchSpreadsheet}
+            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            Switch spreadsheet
+          </button>
+          <a
+            href={spreadsheetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            Open Sheet
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="ml-auto text-xs font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
