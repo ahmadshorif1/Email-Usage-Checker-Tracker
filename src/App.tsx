@@ -278,12 +278,29 @@ export default function App() {
           });
         }
       }
-    } catch (err) {
-      setAuthNotice(
-        err instanceof Error && err.message.includes('popup')
-          ? 'Sign-in pop-up was closed or blocked. Please allow pop-ups and try again.'
-          : 'Sign-in could not be completed. Please try again.'
-      );
+    } catch (err: any) {
+      const code = typeof err?.code === 'string' ? err.code : '';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthNotice(
+          'This domain is not yet authorized in Firebase Authentication (Settings → Authorized domains).'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthNotice('Sign-in pop-up was blocked by the browser. Please allow pop-ups and try again.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setAuthNotice('Sign-in window was closed before finishing. Please try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthNotice(
+          'Google Sign-In is not enabled yet in your Firebase project (Authentication → Sign-in method).'
+        );
+      } else if (code === 'auth/cancelled-popup-request') {
+        setAuthNotice('A sign-in window is already open. Please complete it and try again.');
+      } else {
+        setAuthNotice(
+          err instanceof Error && err.message.includes('Google Sheets permission')
+            ? err.message
+            : 'Sign-in could not be completed. Please try again.'
+        );
+      }
     } finally {
       setIsLoggingIn(false);
     }
