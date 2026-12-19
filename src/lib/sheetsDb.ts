@@ -591,38 +591,8 @@ export async function ensureDatabaseSchema(
         });
       } else if (tabName === SHEET_NAMES.SETTINGS && !hasDataRows) {
         DEFAULT_SETTINGS.forEach((st) => rowsToWrite.push([st.key, st.value, st.description]));
-      } else if (tabName === SHEET_NAMES.USERS && !hasDataRows) {
-        rowsToWrite.push([
-          generateId('USR'),
-          normalizedUser,
-          currentUserName.trim() || normalizedUser.split('@')[0],
-          'ADMIN',
-          'ACTIVE',
-          now,
-          now,
-          'SYSTEM_BOOTSTRAP',
-        ]);
-        initializedFirstAdmin = true;
       }
       updates.push({ range: `'${tabName}'!A1`, values: rowsToWrite });
-    } else if (tabName === SHEET_NAMES.USERS && !hasDataRows) {
-      // Users header exists but no users yet -> bootstrap first admin
-      updates.push({
-        range: `'${SHEET_NAMES.USERS}'!A2`,
-        values: [
-          [
-            generateId('USR'),
-            normalizedUser,
-            currentUserName.trim() || normalizedUser.split('@')[0],
-            'ADMIN',
-            'ACTIVE',
-            now,
-            now,
-            'SYSTEM_BOOTSTRAP',
-          ],
-        ],
-      });
-      initializedFirstAdmin = true;
     } else if (tabName === SHEET_NAMES.SECTORS && !hasDataRows) {
       updates.push({
         range: `'${SHEET_NAMES.SECTORS}'!A2`,

@@ -305,11 +305,65 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
   );
 };
 
+interface CentralDbErrorProps {
+  userEmail: string;
+  error: string;
+  isRetrying: boolean;
+  onRetry: () => void;
+  onSignOut: () => void;
+}
+
+export const CentralDatabaseErrorScreen: React.FC<CentralDbErrorProps> = ({
+  userEmail,
+  error,
+  isRetrying,
+  onRetry,
+  onSignOut,
+}) => {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-8">
+        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-700">
+          <AlertCircle className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h1 className="mt-4 text-xl font-bold text-slate-900">
+          Cannot access the central database
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">{error}</p>
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+          <span className="text-slate-500">Signed-in Google account: </span>
+          <span className="font-mono font-semibold text-slate-900">{userEmail}</span>
+        </div>
+        <p className="mt-4 text-xs leading-relaxed text-slate-500">
+          This workspace is locked to one central spreadsheet managed by the administrator. Ask the administrator to share the database sheet with your Google account and list you as <span className="font-mono font-medium text-slate-700">ACTIVE</span> in the <span className="font-mono font-medium text-slate-700">Users</span> worksheet.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={isRetrying}
+            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap"
+          >
+            {isRetrying ? 'Checking...' : 'Retry Connection'}
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="ml-auto text-xs font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface AccessDeniedProps {
   userEmail: string;
-  spreadsheetUrl: string;
+  spreadsheetUrl?: string;
   reason: string;
-  onSwitchSpreadsheet: () => void;
+  onSwitchSpreadsheet?: () => void;
   onRetry: () => void;
   onSignOut: () => void;
 }
@@ -345,22 +399,26 @@ export const AccessDeniedScreen: React.FC<AccessDeniedProps> = ({
           >
             Check access again
           </button>
-          <button
-            type="button"
-            onClick={onSwitchSpreadsheet}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            Switch spreadsheet
-          </button>
-          <a
-            href={spreadsheetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            Open Sheet
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          {onSwitchSpreadsheet && (
+            <button
+              type="button"
+              onClick={onSwitchSpreadsheet}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              Switch spreadsheet
+            </button>
+          )}
+          {spreadsheetUrl && (
+            <a
+              href={spreadsheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              Open Sheet
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
           <button
             type="button"
             onClick={onSignOut}

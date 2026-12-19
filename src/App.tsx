@@ -39,7 +39,6 @@ import {
   AuthExpiredError,
   checkEmailAvailability,
   createAuthorizedUser,
-  createDatabaseSpreadsheet,
   createSector,
   ensureDatabaseSchema,
   loadDatabaseSnapshot,
@@ -51,9 +50,10 @@ import {
   updateUserLastLogin,
 } from './lib/sheetsDb';
 import { formatDateTime, normalizeEmail } from './lib/validation';
+import { CENTRAL_SPREADSHEET_ID } from './lib/appConfig';
 import {
   AccessDeniedScreen,
-  ConnectSpreadsheetScreen,
+  CentralDatabaseErrorScreen,
   SignedOutScreen,
 } from './components/AuthGate';
 import { DashboardView } from './components/DashboardView';
@@ -111,13 +111,7 @@ export default function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [spreadsheetId, setSpreadsheetId] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(SPREADSHEET_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [spreadsheetId, setSpreadsheetId] = useState<string>(CENTRAL_SPREADSHEET_ID);
   const [isConnectingDb, setIsConnectingDb] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot | null>(null);
@@ -315,67 +309,13 @@ export default function App() {
     await logout();
   };
 
-  const handleCreateSpreadsheet = async () => {
-    const activeToken = getAccessToken() || token;
-    if (!activeToken || !firebaseUser?.email) {
-      handleAuthExpired();
-      return;
-    }
-    setIsConnectingDb(true);
-    setDbError(null);
-    try {
-      const created = await createDatabaseSpreadsheet(
-        activeToken,
-        firebaseUser.email,
-        firebaseUser.displayName || firebaseUser.email.split('@')[0]
-      );
-      saveSpreadsheetId(created.spreadsheetId);
-      await syncDatabase(created.spreadsheetId, activeToken, firebaseUser.email);
-      pushToast('success', 'Database created', 'Email_Usage_Checker_DB is ready with all 5 worksheets.');
-    } catch (err) {
-      if (err instanceof AuthExpiredError) {
-        handleAuthExpired();
-        return;
-      }
-      setDbError(err instanceof Error ? err.message : 'Unable to create spreadsheet.');
-      setIsConnectingDb(false);
-    }
-  };
-
-  const handleConnectExisting = async (id: string) => {
-    const activeToken = getAccessToken() || token;
-    if (!activeToken || !firebaseUser?.email) {
-      handleAuthExpired();
-      return;
-    }
-    setIsConnectingDb(true);
-    setDbError(null);
-    try {
-      await ensureDatabaseSchema(
-        id,
-        activeToken,
-        firebaseUser.email,
-        firebaseUser.displayName || firebaseUser.email.split('@')[0]
-      );
-      saveSpreadsheetId(id);
-      await syncDatabase(id, activeToken, firebaseUser.email);
-    } catch (err) {
-      if (err instanceof AuthExpiredError) {
-        handleAuthExpired();
-        return;
-      }
-      setDbError(err instanceof Error ? err.message : 'Unable to connect to spreadsheet.');
-      setIsConnectingDb(false);
-    }
-  };
-
   const handleSwitchSpreadsheet = () => {
     loginLoggedForSessionRef.current = '';
     setSnapshot(null);
     setCurrentUser(null);
     setAccessDeniedReason(null);
     setDbError(null);
-    saveSpreadsheetId('');
+    saveSpreadsheetId(CENTRAL_SPREADSHEET_ID);
   };
 
   const handleManualSync = async () => {
@@ -848,48 +788,43 @@ export default function App() {
     return (
       <AccessDeniedScreen
         userEmail={firebaseUser.email || 'Unknown'}
-        spreadsheetUrl={
-          spreadsheetId
-            ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`
-            : 'https://sheets.google.com'
-        }
         reason={accessDeniedReason}
         onRetry={() => {
           if (spreadsheetId && firebaseUser.email) {
             syncDatabase(spreadsheetId, token, firebaseUser.email);
           }
         }}
-        onSwitchSpreadsheet={handleSwitchSpreadsheet}
         onSignOut={handleLogout}
       />
     );
   }
 
   if (!snapshot || !currentUser) {
-    if (spreadsheetId && isSyncing && !dbError) {
+    if (dbError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-50">
-          <div className="flex flex-col items-center gap-3">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-700" />
-            <p className="text-sm font-medium text-slate-600">
-              Synchronizing with Email_Usage_Checker_DB...
-            </p>
-          </div>
-        </div>
+        <CentralDatabaseErrorScreen
+          userEmail={firebaseUser.email || 'Unknown'}
+          error={dbError}
+          isRetrying={isConnectingDb || isSyncing}
+          onRetry={() => {
+            if (spreadsheetId && firebaseUser.email) {
+              syncDatabase(spreadsheetId, token, firebaseUser.email);
+            }
+          }}
+          onSignOut={handleLogout}
+        />
       );
     }
 
     return (
-      <ConnectSpreadsheetScreen
-        userEmail={firebaseUser.email || ''}
-        userName={firebaseUser.displayName || firebaseUser.email || ''}
-        defaultInput={spreadsheetId}
-        isLoading={isConnectingDb || isSyncing}
-        error={dbError}
-        onCreateNew={handleCreateSpreadsheet}
-        onConnectExisting={handleConnectExisting}
-        onSignOut={handleLogout}
-      />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-700" />
+          <p className="text-sm font-medium text-slate-600">
+            Synchronizing with Email_Usage_Checker_DB...
+          </p>
+        </div>
+      </div>
     );
   }
 
