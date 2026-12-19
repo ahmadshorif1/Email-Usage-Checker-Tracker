@@ -130,6 +130,27 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-xs text-slate-500 sm:flex-row">
+          <span>Email Usage Checker &amp; Tracker</span>
+          <div className="flex items-center gap-4">
+            <a
+              href="/privacy-policy.html"
+              className="font-medium text-slate-600 transition-colors hover:text-blue-700 hover:underline whitespace-nowrap"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/terms-of-service.html"
+              className="font-medium text-slate-600 transition-colors hover:text-blue-700 hover:underline whitespace-nowrap"
+            >
+              Terms of Service
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };
