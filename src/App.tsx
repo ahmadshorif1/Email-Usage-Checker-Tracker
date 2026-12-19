@@ -54,6 +54,7 @@ import { CENTRAL_SPREADSHEET_ID } from './lib/appConfig';
 import {
   AccessDeniedScreen,
   CentralDatabaseErrorScreen,
+  SessionReconnectScreen,
   SignedOutScreen,
 } from './components/AuthGate';
 import { DashboardView } from './components/DashboardView';
@@ -68,6 +69,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { ToastMessage, ToastStack } from './components/Toast';
 
 const SPREADSHEET_STORAGE_KEY = 'email_tracker_spreadsheet_id';
+const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
@@ -119,7 +122,16 @@ export default function App() {
   const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const [activePage, setActivePage] = useState<NavPage>('dashboard');
+  const [pendingReconnect, setPendingReconnect] = useState(false);
+
+  const [activePage, setActivePage] = useState<NavPage>(() => {
+    try {
+      const saved = window.sessionStorage.getItem(ACTIVE_PAGE_STORAGE_KEY) as NavPage | null;
+      return saved && VALID_PAGES.includes(saved) ? saved : 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [checkerSeed, setCheckerSeed] = useState<{ email: string; sectorId: string }>({
@@ -226,20 +238,37 @@ export default function App() {
   );
 
   useEffect(() => {
+    try {
+      window.sessionStorage.setItem(ACTIVE_PAGE_STORAGE_KEY, activePage);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activePage]);
+
+  useEffect(() => {
     const unsubscribe = initAuth(
       (user, accessToken) => {
         setFirebaseUser(user);
         setToken(accessToken);
+        setPendingReconnect(false);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
       () => {
         setFirebaseUser(null);
         setToken(null);
+        setPendingReconnect(false);
         setNeedsAuth(true);
         setSnapshot(null);
         setCurrentUser(null);
         setAccessDeniedReason(null);
+        setIsCheckingAuth(false);
+      },
+      (persistedUser) => {
+        setFirebaseUser(persistedUser);
+        setToken(null);
+        setPendingReconnect(true);
+        setNeedsAuth(false);
         setIsCheckingAuth(false);
       }
     );
@@ -255,15 +284,16 @@ export default function App() {
     }
   }, [needsAuth, token, firebaseUser, spreadsheetId, snapshot, accessDeniedReason, dbError, isSyncing, syncDatabase]);
 
-  const handleLogin = async () => {
+  const handleLogin = async (loginHint?: string) => {
     setIsLoggingIn(true);
     setAuthNotice(null);
     setDbError(null);
     try {
-      const result = await googleSignIn();
+      const result = await googleSignIn(loginHint ? { loginHint } : undefined);
       if (result) {
         setFirebaseUser(result.user);
         setToken(result.accessToken);
+        setPendingReconnect(false);
         setNeedsAuth(false);
         if (spreadsheetId && result.user.email) {
           await syncDatabase(spreadsheetId, result.accessToken, result.user.email, {
@@ -305,7 +335,13 @@ export default function App() {
     setCurrentUser(null);
     setAccessDeniedReason(null);
     setDbError(null);
+    setPendingReconnect(false);
     setActivePage('dashboard');
+    try {
+      window.sessionStorage.removeItem(ACTIVE_PAGE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     await logout();
   };
 
@@ -774,10 +810,23 @@ export default function App() {
     );
   }
 
+  if (pendingReconnect && firebaseUser && !token) {
+    return (
+      <SessionReconnectScreen
+        userName={firebaseUser.displayName || firebaseUser.email || 'User'}
+        userEmail={firebaseUser.email || ''}
+        isSigningIn={isLoggingIn}
+        notice={authNotice}
+        onContinue={() => handleLogin(firebaseUser.email || undefined)}
+        onSignOut={handleLogout}
+      />
+    );
+  }
+
   if (needsAuth || !firebaseUser || !token) {
     return (
       <SignedOutScreen
-        onSignIn={handleLogin}
+        onSignIn={() => handleLogin()}
         isSigningIn={isLoggingIn}
         notice={authNotice}
       />

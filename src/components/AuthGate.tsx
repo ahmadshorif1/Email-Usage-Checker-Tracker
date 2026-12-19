@@ -305,6 +305,75 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
   );
 };
 
+interface SessionReconnectProps {
+  userName: string;
+  userEmail: string;
+  isSigningIn: boolean;
+  notice: string | null;
+  onContinue: () => void;
+  onSignOut: () => void;
+}
+
+export const SessionReconnectScreen: React.FC<SessionReconnectProps> = ({
+  userName,
+  userEmail,
+  isSigningIn,
+  notice,
+  onContinue,
+  onSignOut,
+}) => {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8">
+        <div className="flex items-center gap-3">
+          <img
+            src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
+            alt="Email Usage Checker & Tracker logo"
+            className="h-10 w-10 shrink-0 rounded-lg object-contain bg-white"
+          />
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">Resume your session</h1>
+            <p className="text-xs text-slate-500">Email Usage Checker &amp; Tracker</p>
+          </div>
+        </div>
+
+        <p className="mt-5 text-sm leading-relaxed text-slate-600">
+          You are still signed in with Google. For security, your Google Sheets access token clears on page refresh—click below to resume immediately.
+        </p>
+
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="truncate text-sm font-semibold text-slate-900">{userName}</p>
+          <p className="truncate font-mono text-xs text-slate-600">{userEmail}</p>
+        </div>
+
+        {notice && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+            <span>{notice}</span>
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-col gap-2.5">
+          <GoogleSignInButton
+            onClick={onContinue}
+            disabled={isSigningIn}
+            label={isSigningIn ? 'Reconnecting...' : `Continue as ${userName.split(' ')[0] || 'User'}`}
+          />
+          <button
+            type="button"
+            onClick={onSignOut}
+            disabled={isSigningIn}
+            className="mt-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            Use another account / Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface CentralDbErrorProps {
   userEmail: string;
   error: string;
