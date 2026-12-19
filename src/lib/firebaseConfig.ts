@@ -1,9 +1,9 @@
 export const firebaseConfig = {
-  apiKey: 'AIzaSyCQjnXw3dij5tte6gWZoVpSdxaptT4AfzQ',
-  authDomain: 'ai-bot-generator.firebaseapp.com',
-  projectId: 'ai-bot-generator',
-  storageBucket: 'ai-bot-generator.firebasestorage.app',
-  messagingSenderId: '824737362883',
-  appId: '1:824737362883:web:2bd78a67669193d006c376',
-  measurementId: 'G-8YHV8Q5B15',
+  apiKey: 'AIzaSyCX-b3GsvJxzK6oXx8PjYPVon5uVYxsPPE',
+  authDomain: 'email-usage-checker---tracker.firebaseapp.com',
+  projectId: 'email-usage-checker---tracker',
+  storageBucket: 'email-usage-checker---tracker.firebasestorage.app',
+  messagingSenderId: '626082888721',
+  appId: '1:626082888721:web:4731879b3d386c148845b0',
+  measurementId: 'G-CF2GZQJMRM',
 };
