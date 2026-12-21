@@ -662,7 +662,7 @@ export async function loadDatabaseSnapshot(
     );
   }
 
-  const ranges = orderedTabs.map((t) => `ranges=${encodeRange(t, 'A1:K5000')}`).join('&');
+  const ranges = orderedTabs.map((t) => `ranges=${encodeRange(t, 'A1:K')}`).join('&');
   const data = await sheetsFetch<{
     valueRanges: Array<{ values?: string[][] }>;
   }>(`${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?${ranges}`, accessToken);
@@ -789,7 +789,7 @@ async function fetchFreshRecords(
   spreadsheetId: string,
   accessToken: string
 ): Promise<SheetEmailRecord[]> {
-  const range = encodeRange(SHEET_NAMES.EMAIL_RECORDS, 'A1:K5000');
+  const range = encodeRange(SHEET_NAMES.EMAIL_RECORDS, 'A1:K');
   const res = await sheetsFetch<{ values?: string[][] }>(
     `${SHEETS_API_BASE}/${spreadsheetId}/values/${range}`,
     accessToken
@@ -864,15 +864,6 @@ export async function checkEmailAvailability(
   const now = new Date().toISOString();
 
   if (existing) {
-    await recordActivityLog(spreadsheetId, accessToken, {
-      action: 'DUPLICATE_ATTEMPT',
-      email: emailCheck.normalized,
-      sectorName: sector.sectorName,
-      result: 'DUPLICATE',
-      userEmail: authCheck.caller.googleEmail,
-      details: `Duplicate detected against record ${existing.recordId} (status: ${existing.status}).`,
-    });
-
     return {
       success: true,
       status: 'DUPLICATE',
@@ -889,15 +880,6 @@ export async function checkEmailAvailability(
       },
     };
   }
-
-  await recordActivityLog(spreadsheetId, accessToken, {
-    action: 'EMAIL_CHECK',
-    email: emailCheck.normalized,
-    sectorName: sector.sectorName,
-    result: 'AVAILABLE',
-    userEmail: authCheck.caller.googleEmail,
-    details: 'Checked email availability; no duplicate found.',
-  });
 
   return {
     success: true,
@@ -965,14 +947,6 @@ export async function registerEmailRecord(
       (r) => r.normalizedEmail === emailCheck.normalized && r.sectorId === sector.sectorId
     );
     if (duplicate) {
-      await recordActivityLog(spreadsheetId, accessToken, {
-        action: 'DUPLICATE_ATTEMPT',
-        email: emailCheck.normalized,
-        sectorName: sector.sectorName,
-        result: 'DUPLICATE_BLOCKED',
-        userEmail: authCheck.caller.googleEmail,
-        details: `Registration blocked; already registered as ${duplicate.recordId}.`,
-      });
       return {
         success: true,
         status: 'DUPLICATE',
@@ -1428,3 +1402,198 @@ export async function updateSettingValue(
     };
   });
 }
+
+async function deleteSheetRowsByRowIndices(
+  spreadsheetId: string,
+  accessToken: string,
+  sheetName: string,
+  rowIndices: number[]
+): Promise<number> {
+  // Filter out header row (row 1) and deduplicate; sort descending so earlier deletions never shift later targets.
+  const uniqueDesc = Array.from(
+    new Set(rowIndices.filter((n) => Number.isInteger(n) && n >= 2))
+  ).sort((a, b) => b - a);
+
+  if (uniqueDesc.length === 0) return 0;
+
+  const meta = await sheetsFetch<{
+    sheets: Array<{ properties: { sheetId: number; title: string } }>;
+  }>(`${SHEETS_API_BASE}/${spreadsheetId}?fields=sheets.properties(sheetId,title)`, accessToken);
+
+  const targetSheet = meta.sheets.find((s) => s.properties.title === sheetName);
+  if (!targetSheet) {
+    throw new SheetsApiError(`Worksheet "${sheetName}" not found.`, 404);
+  }
+  const sheetId = targetSheet.properties.sheetId;
+
+  // Group contiguous descending row numbers into minimal deleteDimension requests
+  const requests: Array<{
+    deleteDimension: {
+      range: { sheetId: number; dimension: 'ROWS'; startIndex: number; endIndex: number };
+    };
+  }> = [];
+
+  let rangeEnd = uniqueDesc[0];
+  let rangeStart = uniqueDesc[0];
+  for (let i = 1; i < uniqueDesc.length; i++) {
+    if (uniqueDesc[i] === rangeStart - 1) {
+      rangeStart = uniqueDesc[i];
+    } else {
+      requests.push({
+        deleteDimension: {
+          range: {
+            sheetId,
+            dimension: 'ROWS',
+            startIndex: rangeStart - 1, // 0-indexed inclusive
+            endIndex: rangeEnd, // 0-indexed exclusive
+          },
+        },
+      });
+      rangeEnd = uniqueDesc[i];
+      rangeStart = uniqueDesc[i];
+    }
+  }
+  requests.push({
+    deleteDimension: {
+      range: {
+        sheetId,
+        dimension: 'ROWS',
+        startIndex: rangeStart - 1,
+        endIndex: rangeEnd,
+      },
+    },
+  });
+
+  await sheetsFetch(`${SHEETS_API_BASE}/${spreadsheetId}:batchUpdate`, accessToken, {
+    method: 'POST',
+    body: JSON.stringify({ requests }),
+  });
+
+  return uniqueDesc.length;
+}
+
+/**
+ * Permanently delete selected Activity_Logs rows (ADMIN only).
+ * Matches strictly by non-empty Log_ID against a fresh sheet read inside the write lock.
+ */
+export async function deleteActivityLogs(
+  spreadsheetId: string,
+  accessToken: string,
+  callerEmail: string,
+  logIds: string[]
+): Promise<ApiResponse<{ deletedCount: number }>> {
+  return withWriteLock(async () => {
+    const authCheck = await verifyFreshCaller(spreadsheetId, accessToken, callerEmail, true);
+    if (!authCheck.authorized || !authCheck.caller) {
+      return {
+        success: false,
+        status: 'UNAUTHORIZED',
+        message: authCheck.reason || 'Administrator role is required to delete history logs.',
+      };
+    }
+
+    const idSet = new Set(logIds.map((id) => id.trim()).filter(Boolean));
+    if (idSet.size === 0) {
+      return { success: false, status: 'ERROR', message: 'No activity logs selected for deletion.' };
+    }
+
+    const range = encodeRange(SHEET_NAMES.ACTIVITY_LOGS, 'A1:H');
+    const res = await sheetsFetch<{ values?: string[][] }>(
+      `${SHEETS_API_BASE}/${spreadsheetId}/values/${range}`,
+      accessToken
+    );
+    const logs = parseActivityLogs(res.values || []);
+    const matchedRows = logs.filter((l) => l.logId && idSet.has(l.logId)).map((l) => l.rowIndex);
+
+    if (matchedRows.length === 0) {
+      return {
+        success: false,
+        status: 'ERROR',
+        message: 'Selected activity logs were not found in the sheet.',
+      };
+    }
+
+    const deletedCount = await deleteSheetRowsByRowIndices(
+      spreadsheetId,
+      accessToken,
+      SHEET_NAMES.ACTIVITY_LOGS,
+      matchedRows
+    );
+
+    await recordActivityLog(spreadsheetId, accessToken, {
+      action: 'LOG_CLEANUP',
+      result: 'DELETED',
+      userEmail: authCheck.caller.googleEmail,
+      details: `Permanently deleted ${deletedCount} activity history log(s).`,
+    });
+
+    return {
+      success: true,
+      status: 'OK',
+      message: `Deleted ${deletedCount} activity log${deletedCount === 1 ? '' : 's'}.`,
+      data: { deletedCount },
+    };
+  });
+}
+
+/**
+ * Permanently delete selected Email_Records rows (ADMIN only).
+ * Note: Deleting an email record frees its email-sector combination for future registration.
+ */
+export async function deleteEmailRecords(
+  spreadsheetId: string,
+  accessToken: string,
+  callerEmail: string,
+  recordIds: string[]
+): Promise<ApiResponse<{ deletedCount: number }>> {
+  return withWriteLock(async () => {
+    const authCheck = await verifyFreshCaller(spreadsheetId, accessToken, callerEmail, true);
+    if (!authCheck.authorized || !authCheck.caller) {
+      return {
+        success: false,
+        status: 'UNAUTHORIZED',
+        message: authCheck.reason || 'Administrator role is required to delete email records.',
+      };
+    }
+
+    const idSet = new Set(recordIds.map((id) => id.trim()).filter(Boolean));
+    if (idSet.size === 0) {
+      return { success: false, status: 'ERROR', message: 'No email records selected for deletion.' };
+    }
+
+    const records = await fetchFreshRecords(spreadsheetId, accessToken);
+    const matchedRows = records
+      .filter((r) => r.recordId && idSet.has(r.recordId))
+      .map((r) => r.rowIndex);
+
+    if (matchedRows.length === 0) {
+      return {
+        success: false,
+        status: 'ERROR',
+        message: 'Selected email records were not found in the sheet.',
+      };
+    }
+
+    const deletedCount = await deleteSheetRowsByRowIndices(
+      spreadsheetId,
+      accessToken,
+      SHEET_NAMES.EMAIL_RECORDS,
+      matchedRows
+    );
+
+    await recordActivityLog(spreadsheetId, accessToken, {
+      action: 'EMAIL_DELETE',
+      result: 'DELETED',
+      userEmail: authCheck.caller.googleEmail,
+      details: `Permanently deleted ${deletedCount} email record(s) from Email_Records.`,
+    });
+
+    return {
+      success: true,
+      status: 'OK',
+      message: `Deleted ${deletedCount} email record${deletedCount === 1 ? '' : 's'}.`,
+      data: { deletedCount },
+    };
+  });
+}
+

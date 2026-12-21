@@ -16,7 +16,9 @@ export type ActivityAction =
   | 'SECTOR_UPDATE'
   | 'USER_CREATE'
   | 'USER_STATUS_CHANGE'
-  | 'SETTINGS_UPDATE';
+  | 'SETTINGS_UPDATE'
+  | 'EMAIL_DELETE'
+  | 'LOG_CLEANUP';
 
 export type NavPage =
   | 'dashboard'

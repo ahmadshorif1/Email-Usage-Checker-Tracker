@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import {
   Activity,
+  AlertTriangle,
   Database,
   ExternalLink,
   FolderKanban,
@@ -40,6 +41,8 @@ import {
   checkEmailAvailability,
   createAuthorizedUser,
   createSector,
+  deleteActivityLogs,
+  deleteEmailRecords,
   ensureDatabaseSchema,
   loadDatabaseSnapshot,
   registerEmailRecord,
@@ -146,7 +149,11 @@ export default function App() {
   const [confirmState, setConfirmState] = useState<ConfirmationState | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const [sessionNeedsRenewal, setSessionNeedsRenewal] = useState(false);
+
   const loginLoggedForSessionRef = useRef<string>('');
+  const snapshotRef = useRef<DatabaseSnapshot | null>(null);
+  snapshotRef.current = snapshot;
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], title: string, description?: string) => {
@@ -163,9 +170,14 @@ export default function App() {
   const handleAuthExpired = useCallback(() => {
     clearAccessToken();
     setToken(null);
-    setNeedsAuth(true);
+    if (snapshotRef.current) {
+      // Keep the user inside their active workspace so unsaved work and page state are never lost.
+      setSessionNeedsRenewal(true);
+      return;
+    }
     setSnapshot(null);
     setCurrentUser(null);
+    setNeedsAuth(true);
     setAuthNotice('Your Google session expired. Please sign in again to continue.');
   }, []);
 
@@ -180,10 +192,17 @@ export default function App() {
   }, []);
 
   const syncDatabase = useCallback(
-    async (targetId: string, activeToken: string, userEmail: string, options?: { repairSchema?: boolean; userName?: string }) => {
-      setIsSyncing(true);
-      setDbError(null);
-      setAccessDeniedReason(null);
+    async (
+      targetId: string,
+      activeToken: string,
+      userEmail: string,
+      options?: { repairSchema?: boolean; userName?: string; silent?: boolean }
+    ) => {
+      if (!options?.silent) {
+        setIsSyncing(true);
+        setDbError(null);
+        setAccessDeniedReason(null);
+      }
       try {
         if (options?.repairSchema) {
           await ensureDatabaseSchema(targetId, activeToken, userEmail, options.userName || userEmail);
@@ -211,6 +230,7 @@ export default function App() {
 
         setSnapshot(data);
         setCurrentUser(matchedUser);
+        setSessionNeedsRenewal(false);
         saveSpreadsheetId(data.spreadsheetId);
 
         // Log LOGIN once per spreadsheet/user session
@@ -226,15 +246,25 @@ export default function App() {
         }
         const message =
           err instanceof Error ? err.message : 'Unable to connect to the Google Spreadsheet.';
+        // Never wipe an active workspace on a transient network hiccup or rate limit.
+        if (options?.silent && snapshotRef.current) {
+          return;
+        }
+        if (snapshotRef.current) {
+          pushToast('error', 'Sync paused', message);
+          return;
+        }
         setDbError(message);
         setSnapshot(null);
         setCurrentUser(null);
       } finally {
-        setIsSyncing(false);
+        if (!options?.silent) {
+          setIsSyncing(false);
+        }
         setIsConnectingDb(false);
       }
     },
-    [handleAuthExpired, saveSpreadsheetId]
+    [handleAuthExpired, pushToast, saveSpreadsheetId]
   );
 
   useEffect(() => {
@@ -267,8 +297,13 @@ export default function App() {
       (persistedUser) => {
         setFirebaseUser(persistedUser);
         setToken(null);
-        setPendingReconnect(true);
-        setNeedsAuth(false);
+        if (snapshotRef.current) {
+          // Avoid logging out mid-work when Firebase rotates its internal auth state.
+          setSessionNeedsRenewal(true);
+        } else {
+          setPendingReconnect(true);
+          setNeedsAuth(false);
+        }
         setIsCheckingAuth(false);
       }
     );
@@ -294,10 +329,12 @@ export default function App() {
         setFirebaseUser(result.user);
         setToken(result.accessToken);
         setPendingReconnect(false);
+        setSessionNeedsRenewal(false);
         setNeedsAuth(false);
         if (spreadsheetId && result.user.email) {
           await syncDatabase(spreadsheetId, result.accessToken, result.user.email, {
             userName: result.user.displayName || undefined,
+            silent: Boolean(snapshotRef.current),
           });
         }
       }
@@ -318,11 +355,14 @@ export default function App() {
       } else if (code === 'auth/cancelled-popup-request') {
         setAuthNotice('A sign-in window is already open. Please complete it and try again.');
       } else {
-        setAuthNotice(
+        const msg =
           err instanceof Error && err.message.includes('Google Sheets permission')
             ? err.message
-            : 'Sign-in could not be completed. Please try again.'
-        );
+            : 'Sign-in could not be completed. Please try again.';
+        setAuthNotice(msg);
+        if (snapshotRef.current) {
+          pushToast('error', 'Reconnect failed', msg);
+        }
       }
     } finally {
       setIsLoggingIn(false);
@@ -336,6 +376,7 @@ export default function App() {
     setAccessDeniedReason(null);
     setDbError(null);
     setPendingReconnect(false);
+    setSessionNeedsRenewal(false);
     setActivePage('dashboard');
     try {
       window.sessionStorage.removeItem(ACTIVE_PAGE_STORAGE_KEY);
@@ -356,9 +397,14 @@ export default function App() {
 
   const handleManualSync = async () => {
     const activeToken = getAccessToken() || token;
-    if (!activeToken || !firebaseUser?.email || !snapshot) return;
+    if (!activeToken || !firebaseUser?.email || !snapshot) {
+      handleAuthExpired();
+      return;
+    }
     await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
-    pushToast('info', 'Synchronized', 'Loaded latest records from Google Sheets.');
+    if (!sessionNeedsRenewal) {
+      pushToast('info', 'Synchronized', 'Loaded latest records from Google Sheets.');
+    }
   };
 
   const runConfirmed = useCallback(async (action: () => Promise<void>) => {
@@ -389,8 +435,8 @@ export default function App() {
         sectorId,
         notes
       );
-      // Refresh logs & records silently so dashboard counters stay accurate
-      syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email).catch(() => undefined);
+      // Refresh logs & records silently so dashboard counters stay accurate without disrupting work
+      syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email, { silent: true }).catch(() => undefined);
       return response;
     } catch (err) {
       if (err instanceof AuthExpiredError) {
@@ -568,6 +614,87 @@ export default function App() {
           } catch (err) {
             if (err instanceof AuthExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
+          }
+        }),
+    });
+  };
+
+  const handleDeleteLogs = (logIds: string[], label: string) => {
+    setConfirmState({
+      isOpen: true,
+      title: 'Delete Activity History',
+      description:
+        'Permanently remove the selected history rows from the Activity_Logs worksheet in Google Sheets. This action cannot be undone.',
+      details: [
+        { label: 'Selection', value: label },
+        { label: 'Rows to Delete', value: `${logIds.length} event${logIds.length === 1 ? '' : 's'}` },
+      ],
+      confirmLabel: `Delete ${logIds.length} Log${logIds.length === 1 ? '' : 's'}`,
+      variant: 'danger',
+      onConfirm: () =>
+        runConfirmed(async () => {
+          const activeToken = getAccessToken() || token;
+          if (!activeToken || !firebaseUser?.email || !snapshot) {
+            handleAuthExpired();
+            return;
+          }
+          try {
+            const res = await deleteActivityLogs(
+              snapshot.spreadsheetId,
+              activeToken,
+              firebaseUser.email,
+              logIds
+            );
+            if (res.success) {
+              pushToast('success', 'History Cleaned Up', res.message);
+              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+            } else {
+              pushToast('error', 'Delete Failed', res.message);
+            }
+          } catch (err) {
+            if (err instanceof AuthExpiredError) handleAuthExpired();
+            else pushToast('error', 'Delete Failed', err instanceof Error ? err.message : 'Unable to delete logs.');
+          }
+        }),
+    });
+  };
+
+  const handleDeleteRecords = (recordIds: string[], label: string) => {
+    setConfirmState({
+      isOpen: true,
+      title: 'Permanently Delete Email Records',
+      description:
+        'This removes the selected rows from the Email_Records worksheet permanently. Unlike archiving, deleted email-sector pairs will no longer be blocked as duplicates and this cannot be undone.',
+      details: [
+        { label: 'Selection', value: label },
+        { label: 'Records to Delete', value: `${recordIds.length} record${recordIds.length === 1 ? '' : 's'}` },
+      ],
+      confirmLabel: `Delete ${recordIds.length} Record${recordIds.length === 1 ? '' : 's'}`,
+      variant: 'danger',
+      onConfirm: () =>
+        runConfirmed(async () => {
+          const activeToken = getAccessToken() || token;
+          if (!activeToken || !firebaseUser?.email || !snapshot) {
+            handleAuthExpired();
+            return;
+          }
+          try {
+            const res = await deleteEmailRecords(
+              snapshot.spreadsheetId,
+              activeToken,
+              firebaseUser.email,
+              recordIds
+            );
+            if (res.success) {
+              pushToast('success', 'Records Deleted', res.message);
+              setDetailRecord(null);
+              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+            } else {
+              pushToast('error', 'Delete Failed', res.message);
+            }
+          } catch (err) {
+            if (err instanceof AuthExpiredError) handleAuthExpired();
+            else pushToast('error', 'Delete Failed', err instanceof Error ? err.message : 'Unable to delete records.');
           }
         }),
     });
@@ -823,7 +950,9 @@ export default function App() {
     );
   }
 
-  if (needsAuth || !firebaseUser || !token) {
+  const hasActiveWorkspace = Boolean(snapshot && currentUser && firebaseUser && sessionNeedsRenewal);
+
+  if (needsAuth || !firebaseUser || (!token && !hasActiveWorkspace)) {
     return (
       <SignedOutScreen
         onSignIn={() => handleLogin()}
@@ -839,8 +968,13 @@ export default function App() {
         userEmail={firebaseUser.email || 'Unknown'}
         reason={accessDeniedReason}
         onRetry={() => {
+          const activeToken = getAccessToken() || token;
+          if (!activeToken) {
+            handleLogin(firebaseUser.email || undefined);
+            return;
+          }
           if (spreadsheetId && firebaseUser.email) {
-            syncDatabase(spreadsheetId, token, firebaseUser.email);
+            syncDatabase(spreadsheetId, activeToken, firebaseUser.email);
           }
         }}
         onSignOut={handleLogout}
@@ -856,8 +990,13 @@ export default function App() {
           error={dbError}
           isRetrying={isConnectingDb || isSyncing}
           onRetry={() => {
+            const activeToken = getAccessToken() || token;
+            if (!activeToken) {
+              handleLogin(firebaseUser.email || undefined);
+              return;
+            }
             if (spreadsheetId && firebaseUser.email) {
-              syncDatabase(spreadsheetId, token, firebaseUser.email);
+              syncDatabase(spreadsheetId, activeToken, firebaseUser.email);
             }
           }}
           onSignOut={handleLogout}
@@ -1065,6 +1204,30 @@ export default function App() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {sessionNeedsRenewal && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <div className="text-xs leading-relaxed text-amber-900">
+                  <p className="font-semibold">Google Sheets session needs renewal</p>
+                  <p className="text-amber-800">
+                    Your work is still open—Google access tokens expire roughly every hour. Reconnect to keep saving changes.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isLoggingIn}
+                onClick={() => handleLogin(firebaseUser.email || undefined)}
+                className="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-amber-800 disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                {isLoggingIn ? 'Reconnecting...' : 'Reconnect Session'}
+              </button>
+            </div>
+          )}
           {activePage === 'dashboard' && (
             <DashboardView
               snapshot={snapshot}
@@ -1102,6 +1265,7 @@ export default function App() {
               onViewRecord={(rec) => setDetailRecord(rec)}
               onArchiveRecord={handleArchiveRecord}
               onRestoreRecord={handleRestoreRecord}
+              onDeleteRecords={currentUser.role === 'ADMIN' ? handleDeleteRecords : undefined}
             />
           )}
 
@@ -1126,7 +1290,13 @@ export default function App() {
             />
           )}
 
-          {activePage === 'activity' && <ActivityView snapshot={snapshot} />}
+          {activePage === 'activity' && (
+            <ActivityView
+              snapshot={snapshot}
+              currentUser={currentUser}
+              onDeleteLogs={currentUser.role === 'ADMIN' ? handleDeleteLogs : undefined}
+            />
+          )}
 
           {activePage === 'settings' && currentUser.role === 'ADMIN' && (
             <SettingsView

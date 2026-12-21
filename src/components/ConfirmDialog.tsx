@@ -106,7 +106,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ state, onCancel, o
             disabled={state.isProcessing}
             className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 whitespace-nowrap shrink-0 ${confirmBtnClass}`}
           >
-            {state.isProcessing ? 'Saving...' : state.confirmLabel}
+            {state.isProcessing
+              ? state.variant === 'danger'
+                ? 'Deleting...'
+                : 'Saving...'
+              : state.confirmLabel}
           </button>
         </div>
       </div>
