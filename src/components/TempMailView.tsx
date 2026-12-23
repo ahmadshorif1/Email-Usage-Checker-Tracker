@@ -119,8 +119,16 @@ export const TempMailView: React.FC<TempMailViewProps> = ({ onNotify }) => {
         const list = await fetchTempMailMessages(account.token);
         setMessages(list);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Try again.';
+        if (msg === 'MAILBOX_EXPIRED' || msg.includes('401')) {
+          setAccount(null);
+          setMessages([]);
+          setSelectedMessage(null);
+          onNotify('info', 'Mailbox expired', 'That temporary inbox expired. Create a new one to continue.');
+          return;
+        }
         if (!silent) {
-          onNotify('error', 'Inbox refresh failed', err instanceof Error ? err.message : 'Try again.');
+          onNotify('error', 'Inbox refresh failed', msg);
         }
       } finally {
         if (!silent) setIsRefreshing(false);

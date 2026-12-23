@@ -30,11 +30,14 @@ async function tryProxyFetch<T>(
     const res = await fetch(proxyUrl, proxyInit);
     const contentType = res.headers.get('content-type') || '';
     // Static Vite dev server returns HTML (index.html) or 404 when /api/temp-mail isn't mounted
-    if (res.status === 404 || !contentType.includes('application/json')) {
+    if (res.status === 404 || !contentType.includes('json')) {
       return await fallbackFn();
     }
     const data = await res.json();
     if (!res.ok) {
+      if (res.status === 401) {
+        throw new Error('MAILBOX_EXPIRED');
+      }
       throw new Error(data?.detail || data?.message || data?.error || `Temp mail request failed (${res.status}).`);
     }
     return data as T;
@@ -137,6 +140,9 @@ export async function fetchTempMailMessages(token: string): Promise<TempMailMess
       const res = await fetch(`${MAIL_TM_BASE}/messages?page=1`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        throw new Error('MAILBOX_EXPIRED');
+      }
       if (!res.ok) throw new Error(`Unable to refresh inbox (${res.status}).`);
       return res.json();
     }
@@ -163,10 +169,14 @@ export async function fetchTempMailMessageDetail(
     }
   );
 
-  const plainText =
-    (typeof data.text === 'string' && data.text.trim()) ||
-    data.intro ||
-    '(No plain-text body provided.)';
+  let plainText = typeof data.text === 'string' && data.text.trim() ? data.text.trim() : '';
+
+  if (!plainText && Array.isArray(data.html) && data.html.length > 0) {
+    plainText = extractPlainTextFromHtml(data.html.join('\n'));
+  }
+  if (!plainText) {
+    plainText = data.intro || '(No plain-text body provided.)';
+  }
 
   return {
     id: data.id,
@@ -177,6 +187,19 @@ export async function fetchTempMailMessageDetail(
     seen: data.seen,
     text: plainText,
   };
+}
+
+/**
+ * Safely convert HTML email body to plain text without rendering or executing HTML.
+ */
+function extractPlainTextFromHtml(html: string): string {
+  if (!html) return '';
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, style, noscript').forEach((el) => el.remove());
+    return (doc.body?.textContent || '').replace(/\n\s*\n\s*\n/g, '\n\n').trim();
+  }
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export async function deleteTempMailAccount(token: string, accountId: string): Promise<void> {
