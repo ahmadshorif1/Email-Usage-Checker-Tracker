@@ -24,6 +24,8 @@ export type NavPage =
   | 'dashboard'
   | 'checker'
   | 'records'
+  | 'daily'
+  | 'tempmail'
   | 'sectors'
   | 'users'
   | 'activity'
@@ -105,6 +107,16 @@ export interface CheckResultData {
   existingRecord?: SheetEmailRecord;
 }
 
+export interface SheetDailyStat {
+  rowIndex: number;
+  date: string; // YYYY-MM-DD
+  workerEmail: string;
+  workerName: string;
+  newCount: number;
+  duplicateCount: number;
+  updatedAt: string;
+}
+
 export interface DatabaseSnapshot {
   spreadsheetId: string;
   spreadsheetTitle: string;
@@ -114,6 +126,7 @@ export interface DatabaseSnapshot {
   records: SheetEmailRecord[];
   logs: SheetActivityLog[];
   settings: SheetSetting[];
+  dailyStats: SheetDailyStat[];
   lastSyncedAt: string;
 }
 

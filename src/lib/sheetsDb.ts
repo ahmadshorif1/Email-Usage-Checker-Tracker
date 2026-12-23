@@ -6,6 +6,7 @@ import {
   RecordStatus,
   SectorStatus,
   SheetActivityLog,
+  SheetDailyStat,
   SheetEmailRecord,
   SheetSector,
   SheetSetting,
@@ -29,6 +30,7 @@ export const SHEET_NAMES = {
   EMAIL_RECORDS: 'Email_Records',
   ACTIVITY_LOGS: 'Activity_Logs',
   SETTINGS: 'Settings',
+  DAILY_STATS: 'Daily_Stats',
 } as const;
 
 export const SHEET_HEADERS = {
@@ -76,6 +78,14 @@ export const SHEET_HEADERS = {
     'Details',
   ],
   [SHEET_NAMES.SETTINGS]: ['Setting_Key', 'Setting_Value', 'Description'],
+  [SHEET_NAMES.DAILY_STATS]: [
+    'Date',
+    'Worker_Email',
+    'Worker_Name',
+    'New_Count',
+    'Duplicate_Count',
+    'Updated_At',
+  ],
 } as const;
 
 export const INITIAL_SECTORS: Array<{ name: string; description: string }> = [
@@ -290,6 +300,34 @@ function parseSettings(rows: string[][]): SheetSetting[] {
     .filter((s) => s.key.length > 0);
 }
 
+function parseDailyStats(rows: string[][]): SheetDailyStat[] {
+  return rows
+    .slice(1)
+    .map((r, i) => {
+      const newCount = Number(r[3] ?? 0);
+      const duplicateCount = Number(r[4] ?? 0);
+      return {
+        rowIndex: i + 2,
+        date: String(r[0] ?? '').trim(),
+        workerEmail: normalizeEmail(r[1] ?? ''),
+        workerName: String(r[2] ?? '').trim(),
+        newCount: Number.isFinite(newCount) && newCount >= 0 ? newCount : 0,
+        duplicateCount: Number.isFinite(duplicateCount) && duplicateCount >= 0 ? duplicateCount : 0,
+        updatedAt: String(r[5] ?? '').trim(),
+      };
+    })
+    .filter((s) => s.date.length > 0 && s.workerEmail.length > 0);
+}
+
+export function getLocalDateKey(iso?: string | Date): string {
+  const d = iso ? (iso instanceof Date ? iso : new Date(iso)) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 async function batchWriteValues(
   spreadsheetId: string,
   accessToken: string,
@@ -400,6 +438,7 @@ export async function createDatabaseSpreadsheet(
     SHEET_NAMES.EMAIL_RECORDS,
     SHEET_NAMES.ACTIVITY_LOGS,
     SHEET_NAMES.SETTINGS,
+    SHEET_NAMES.DAILY_STATS,
   ];
 
   const created = await sheetsFetch<{
@@ -485,6 +524,10 @@ export async function createDatabaseSpreadsheet(
       range: `'${SHEET_NAMES.SETTINGS}'!A1`,
       values: [[...SHEET_HEADERS[SHEET_NAMES.SETTINGS]], ...initialSettingsRows],
     },
+    {
+      range: `'${SHEET_NAMES.DAILY_STATS}'!A1`,
+      values: [[...SHEET_HEADERS[SHEET_NAMES.DAILY_STATS]]],
+    },
   ]);
 
   try {
@@ -528,6 +571,7 @@ export async function ensureDatabaseSchema(
     SHEET_NAMES.EMAIL_RECORDS,
     SHEET_NAMES.ACTIVITY_LOGS,
     SHEET_NAMES.SETTINGS,
+    SHEET_NAMES.DAILY_STATS,
   ];
 
   const missingTabs = requiredTabs.filter((t) => !existingTitles.has(t));
@@ -662,7 +706,11 @@ export async function loadDatabaseSnapshot(
     );
   }
 
-  const ranges = orderedTabs.map((t) => `ranges=${encodeRange(t, 'A1:K')}`).join('&');
+  const hasDailyStats = tabTitles.has(SHEET_NAMES.DAILY_STATS);
+  const tabsToFetch = hasDailyStats
+    ? [...orderedTabs, SHEET_NAMES.DAILY_STATS]
+    : orderedTabs;
+  const ranges = tabsToFetch.map((t) => `ranges=${encodeRange(t, 'A1:K')}`).join('&');
   const data = await sheetsFetch<{
     valueRanges: Array<{ values?: string[][] }>;
   }>(`${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?${ranges}`, accessToken);
@@ -677,6 +725,7 @@ export async function loadDatabaseSnapshot(
     records: parseEmailRecords(data.valueRanges?.[2]?.values || []),
     logs: parseActivityLogs(data.valueRanges?.[3]?.values || []).reverse(),
     settings: parseSettings(data.valueRanges?.[4]?.values || []),
+    dailyStats: hasDailyStats ? parseDailyStats(data.valueRanges?.[5]?.values || []) : [],
     lastSyncedAt: new Date().toISOString(),
   };
 }
@@ -707,6 +756,129 @@ export async function recordActivityLog(
   } catch {
     // Logging failures should not mask core API responses or crash the UI.
   }
+}
+
+async function ensureDailyStatsTab(
+  spreadsheetId: string,
+  accessToken: string
+): Promise<boolean> {
+  const meta = await sheetsFetch<{
+    sheets: Array<{ properties: { sheetId: number; title: string } }>;
+  }>(`${SHEETS_API_BASE}/${spreadsheetId}?fields=sheets.properties(sheetId,title)`, accessToken);
+
+  if (meta.sheets.some((s) => s.properties.title === SHEET_NAMES.DAILY_STATS)) {
+    return true;
+  }
+
+  const res = await sheetsFetch<{
+    replies: Array<{ addSheet?: { properties: { sheetId: number; title: string } } }>;
+  }>(`${SHEETS_API_BASE}/${spreadsheetId}:batchUpdate`, accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: [
+        {
+          addSheet: {
+            properties: {
+              title: SHEET_NAMES.DAILY_STATS,
+              gridProperties: {
+                frozenRowCount: 1,
+                columnCount: 8,
+                rowCount: 1000,
+              },
+            },
+          },
+        },
+      ],
+    }),
+  });
+
+  await batchWriteValues(spreadsheetId, accessToken, [
+    {
+      range: `'${SHEET_NAMES.DAILY_STATS}'!A1`,
+      values: [[...SHEET_HEADERS[SHEET_NAMES.DAILY_STATS]]],
+    },
+  ]);
+
+  const newSheetId = res.replies?.[0]?.addSheet?.properties?.sheetId;
+  if (typeof newSheetId === 'number') {
+    try {
+      await formatHeaderRows(spreadsheetId, accessToken, [newSheetId]);
+    } catch {
+      // Non-fatal cosmetic formatting
+    }
+  }
+  return true;
+}
+
+/**
+ * Compact 1-row-per-worker-per-day counter inside Daily_Stats.
+ * Must be called under withWriteLock to prevent duplicate rows for the same day/worker.
+ */
+async function incrementDailyStatUnlocked(
+  spreadsheetId: string,
+  accessToken: string,
+  workerEmail: string,
+  workerName: string,
+  kind: 'NEW' | 'DUPLICATE'
+): Promise<void> {
+  try {
+    const normEmail = normalizeEmail(workerEmail);
+    if (!normEmail) return;
+    const today = getLocalDateKey();
+    const now = new Date().toISOString();
+
+    await ensureDailyStatsTab(spreadsheetId, accessToken);
+
+    const range = encodeRange(SHEET_NAMES.DAILY_STATS, 'A1:F');
+    const res = await sheetsFetch<{ values?: string[][] }>(
+      `${SHEETS_API_BASE}/${spreadsheetId}/values/${range}`,
+      accessToken
+    );
+    const stats = parseDailyStats(res.values || []);
+    const existing = stats.find((s) => s.date === today && s.workerEmail === normEmail);
+    const displayName = workerName.trim() || normEmail.split('@')[0];
+
+    if (existing) {
+      await updateRow(
+        spreadsheetId,
+        accessToken,
+        SHEET_NAMES.DAILY_STATS,
+        existing.rowIndex,
+        'F',
+        [
+          existing.date,
+          existing.workerEmail,
+          displayName || existing.workerName,
+          String(existing.newCount + (kind === 'NEW' ? 1 : 0)),
+          String(existing.duplicateCount + (kind === 'DUPLICATE' ? 1 : 0)),
+          now,
+        ]
+      );
+    } else {
+      await appendRow(spreadsheetId, accessToken, SHEET_NAMES.DAILY_STATS, [
+        today,
+        normEmail,
+        displayName,
+        String(kind === 'NEW' ? 1 : 0),
+        String(kind === 'DUPLICATE' ? 1 : 0),
+        now,
+      ]);
+    }
+  } catch {
+    // Non-fatal: daily summary counter must never break core check/register operations.
+  }
+}
+
+export async function incrementDailyStat(
+  spreadsheetId: string,
+  accessToken: string,
+  workerEmail: string,
+  workerName: string,
+  kind: 'NEW' | 'DUPLICATE'
+): Promise<void> {
+  return withWriteLock(() =>
+    incrementDailyStatUnlocked(spreadsheetId, accessToken, workerEmail, workerName, kind)
+  );
 }
 
 export async function updateUserLastLogin(
@@ -864,6 +1036,14 @@ export async function checkEmailAvailability(
   const now = new Date().toISOString();
 
   if (existing) {
+    // Track only 1 compact summary row per worker per day in Daily_Stats (never wastes Activity_Logs rows)
+    await incrementDailyStat(
+      spreadsheetId,
+      accessToken,
+      authCheck.caller.googleEmail,
+      authCheck.caller.displayName || authCheck.caller.googleEmail,
+      'DUPLICATE'
+    );
     return {
       success: true,
       status: 'DUPLICATE',
@@ -947,6 +1127,13 @@ export async function registerEmailRecord(
       (r) => r.normalizedEmail === emailCheck.normalized && r.sectorId === sector.sectorId
     );
     if (duplicate) {
+      await incrementDailyStatUnlocked(
+        spreadsheetId,
+        accessToken,
+        authCheck.caller.googleEmail,
+        authCheck.caller.displayName || authCheck.caller.googleEmail,
+        'DUPLICATE'
+      );
       return {
         success: true,
         status: 'DUPLICATE',
@@ -992,6 +1179,14 @@ export async function registerEmailRecord(
       userEmail: authCheck.caller.googleEmail,
       details: `Registered record ${recordId}${cleanNotes ? ' with notes' : ''}.`,
     });
+
+    await incrementDailyStatUnlocked(
+      spreadsheetId,
+      accessToken,
+      authCheck.caller.googleEmail,
+      createdBy,
+      'NEW'
+    );
 
     const newRecord: SheetEmailRecord = {
       rowIndex: records.length + 2,

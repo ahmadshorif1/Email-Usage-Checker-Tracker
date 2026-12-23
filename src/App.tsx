@@ -3,11 +3,13 @@ import { User } from 'firebase/auth';
 import {
   Activity,
   AlertTriangle,
+  ClipboardList,
   Database,
   ExternalLink,
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   RefreshCw,
   SearchCheck,
@@ -66,6 +68,8 @@ import { RecordsView } from './components/RecordsView';
 import { SectorsView } from './components/SectorsView';
 import { UsersView } from './components/UsersView';
 import { ActivityView } from './components/ActivityView';
+import { DailyWorkView } from './components/DailyWorkView';
+import { TempMailView } from './components/TempMailView';
 import { SettingsView } from './components/SettingsView';
 import { RecordDetailModal } from './components/RecordDetailModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -73,7 +77,7 @@ import { ToastMessage, ToastStack } from './components/Toast';
 
 const SPREADSHEET_STORAGE_KEY = 'email_tracker_spreadsheet_id';
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
-const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'sectors', 'users', 'activity', 'settings'];
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'tempmail', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
@@ -87,6 +91,14 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   records: {
     title: 'Email Records',
     subtitle: 'Search, filter, audit, archive, and export every registered email-sector pair.',
+  },
+  daily: {
+    title: 'Daily Work Report',
+    subtitle: 'Track each worker’s daily new registrations, duplicate counts, and totals.',
+  },
+  tempmail: {
+    title: 'Temp Mail & OTP Inbox',
+    subtitle: 'Free temporary email inbox and optional custom-domain Cloudflare OTP setup.',
   },
   sectors: {
     title: 'Sector Management',
@@ -911,6 +923,8 @@ export default function App() {
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'checker', label: 'Email Checker', icon: SearchCheck },
       { id: 'records', label: 'Email Records', icon: Database },
+      { id: 'daily', label: 'Daily Work', icon: ClipboardList },
+      { id: 'tempmail', label: 'Temp Mail', icon: Mail },
       { id: 'sectors', label: 'Sector Management', icon: FolderKanban, adminOnly: true },
       { id: 'users', label: 'User Management', icon: Users, adminOnly: true },
       { id: 'activity', label: 'Activity History', icon: Activity },
@@ -1268,6 +1282,16 @@ export default function App() {
               onDeleteRecords={currentUser.role === 'ADMIN' ? handleDeleteRecords : undefined}
             />
           )}
+
+          {activePage === 'daily' && (
+            <DailyWorkView
+              snapshot={snapshot}
+              currentUser={currentUser}
+              onViewRecord={(rec) => setDetailRecord(rec)}
+            />
+          )}
+
+          {activePage === 'tempmail' && <TempMailView onNotify={pushToast} />}
 
           {activePage === 'sectors' && currentUser.role === 'ADMIN' && (
             <SectorsView
