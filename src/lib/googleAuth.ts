@@ -77,6 +77,16 @@ export const googleSignIn = async (options?: {
 
 export const getAccessToken = (): string | null => cachedAccessToken;
 
+export const getFirebaseIdToken = async (): Promise<string | null> => {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
+};
+
 export const clearAccessToken = (): void => {
   cachedAccessToken = null;
 };

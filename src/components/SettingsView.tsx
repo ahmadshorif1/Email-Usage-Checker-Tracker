@@ -24,6 +24,7 @@ import {
   fetchCustomDomainMessages,
 } from '../lib/tempMail';
 import { formatDateTime, normalizeEmail } from '../lib/validation';
+import { AdminMailboxManager } from './AdminMailboxManager';
 
 const CUSTOM_WORKER_URL_KEY = 'email_tracker_custom_worker_url';
 
@@ -297,10 +298,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {activeTab === 'customdomain' && (
         <div className="space-y-5">
+          <AdminMailboxManager users={snapshot.users} onNotify={onNotify} />
+
           <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Custom Domain OTP Inbox (1,000+ Addresses, No Passwords)
+                Direct Worker Connection Test (Admin)
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
                 Admin-only setup. Connect your own domain using <strong>Cloudflare Email Routing + Email Worker + D1 (Free Tier)</strong>. Route all addresses (<span className="font-mono">*@yourdomain.com</span>) to one Worker with zero mailbox passwords and no account-ban risk.

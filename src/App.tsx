@@ -98,7 +98,7 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   },
   tempmail: {
     title: 'Temp Mail & OTP Inbox',
-    subtitle: 'Generate disposable temporary email addresses and read incoming OTP codes.',
+    subtitle: 'Create @newmail.store addresses, reuse saved team emails, or use instant free disposable mail.',
   },
   sectors: {
     title: 'Sector Management',
@@ -1347,7 +1347,9 @@ export default function App() {
             />
           )}
 
-          {activePage === 'tempmail' && <TempMailView onNotify={pushToast} />}
+          {activePage === 'tempmail' && (
+            <TempMailView currentUser={currentUser} onNotify={pushToast} />
+          )}
 
           {activePage === 'sectors' && currentUser.role === 'ADMIN' && (
             <SectorsView
