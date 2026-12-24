@@ -75,7 +75,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 label={isSigningIn ? 'Signing in...' : 'Sign in with Google'}
               />
               <p className="text-xs text-slate-500">
-                Requests Google Sheets access to read and update your team&apos;s database.
+                Sign in securely with Google — no Sheets permission required.
               </p>
             </div>
 
@@ -108,7 +108,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   Database Schema Ready
                 </h2>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Signing in lets you create or connect <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with five structured worksheets:
+                  Backed privately by <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with structured worksheets:
                 </p>
                 <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
                   {[
@@ -565,7 +565,7 @@ export const CentralDatabaseErrorScreen: React.FC<CentralDbErrorProps> = ({
           <span className="font-mono font-semibold text-slate-900">{userEmail}</span>
         </div>
         <p className="mt-4 text-xs leading-relaxed text-slate-500">
-          This workspace is locked to one central spreadsheet managed by the administrator. Ask the administrator to share the database sheet with your Google account and list you as <span className="font-mono font-medium text-slate-700">ACTIVE</span> in the <span className="font-mono font-medium text-slate-700">Users</span> worksheet.
+          This workspace connects privately to the administrator&apos;s central Google Sheet through the secure server backend. Make sure the server environment variables (<span className="font-mono font-medium text-slate-700">GOOGLE_SERVICE_ACCOUNT_EMAIL</span>, <span className="font-mono font-medium text-slate-700">GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY</span>, and <span className="font-mono font-medium text-slate-700">GOOGLE_SPREADSHEET_ID</span>) are configured on Vercel and that the spreadsheet is shared with the service account as <span className="font-mono font-medium text-slate-700">Editor</span>.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <button

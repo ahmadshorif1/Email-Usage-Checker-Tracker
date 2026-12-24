@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import {
   Activity,
-  AlertTriangle,
   ClipboardList,
+  Clock,
   Database,
   ExternalLink,
+  FileSpreadsheet,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -32,34 +33,32 @@ import {
   UserStatus,
 } from './types';
 import {
-  clearAccessToken,
-  getAccessToken,
   googleSignIn,
   initAuth,
   logout,
 } from './lib/googleAuth';
 import {
-  AuthExpiredError,
-  checkEmailAvailability,
-  createAuthorizedUser,
-  createSector,
-  deleteActivityLogs,
-  deleteEmailRecords,
-  ensureDatabaseSchema,
-  loadDatabaseSnapshot,
-  registerEmailRecord,
-  updateAuthorizedUser,
-  updateEmailRecordStatus,
-  updateSector,
-  updateSettingValue,
-  updateUserLastLogin,
-} from './lib/sheetsDb';
+  BackendNotConfiguredError,
+  SessionExpiredError,
+  apiCheckEmail,
+  apiCreateSector,
+  apiCreateUser,
+  apiDeleteLogs,
+  apiDeleteRecords,
+  apiLoadSnapshot,
+  apiRegisterEmail,
+  apiRepairSchema,
+  apiRequestSheetAccess,
+  apiResolveSheetAccess,
+  apiUpdateRecord,
+  apiUpdateSector,
+  apiUpdateSetting,
+  apiUpdateUser,
+} from './lib/sheetsApiClient';
 import { formatDateTime, normalizeEmail } from './lib/validation';
-import { CENTRAL_SPREADSHEET_ID } from './lib/appConfig';
 import {
   AccessDeniedScreen,
   CentralDatabaseErrorScreen,
-  SessionReconnectScreen,
   SignedOutScreen,
 } from './components/AuthGate';
 import { DashboardView } from './components/DashboardView';
@@ -75,7 +74,6 @@ import { RecordDetailModal } from './components/RecordDetailModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ToastMessage, ToastStack } from './components/Toast';
 
-const SPREADSHEET_STORAGE_KEY = 'email_tracker_spreadsheet_id';
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
 const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'tempmail', 'sectors', 'users', 'activity', 'settings'];
 
@@ -125,19 +123,16 @@ export default function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [spreadsheetId, setSpreadsheetId] = useState<string>(CENTRAL_SPREADSHEET_ID);
   const [isConnectingDb, setIsConnectingDb] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot | null>(null);
   const [currentUser, setCurrentUser] = useState<SheetUser | null>(null);
   const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-
-  const [pendingReconnect, setPendingReconnect] = useState(false);
+  const [isRequestingSheet, setIsRequestingSheet] = useState(false);
 
   const [activePage, setActivePage] = useState<NavPage>(() => {
     try {
@@ -161,8 +156,6 @@ export default function App() {
   const [confirmState, setConfirmState] = useState<ConfirmationState | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const [sessionNeedsRenewal, setSessionNeedsRenewal] = useState(false);
-
   const loginLoggedForSessionRef = useRef<string>('');
   const snapshotRef = useRef<DatabaseSnapshot | null>(null);
   snapshotRef.current = snapshot;
@@ -180,35 +173,16 @@ export default function App() {
   }, []);
 
   const handleAuthExpired = useCallback(() => {
-    clearAccessToken();
-    setToken(null);
-    if (snapshotRef.current) {
-      // Keep the user inside their active workspace so unsaved work and page state are never lost.
-      setSessionNeedsRenewal(true);
-      return;
-    }
     setSnapshot(null);
     setCurrentUser(null);
     setNeedsAuth(true);
     setAuthNotice('Your Google session expired. Please sign in again to continue.');
   }, []);
 
-  const saveSpreadsheetId = useCallback((id: string) => {
-    setSpreadsheetId(id);
-    try {
-      if (id) window.localStorage.setItem(SPREADSHEET_STORAGE_KEY, id);
-      else window.localStorage.removeItem(SPREADSHEET_STORAGE_KEY);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, []);
-
   const syncDatabase = useCallback(
     async (
-      targetId: string,
-      activeToken: string,
       userEmail: string,
-      options?: { repairSchema?: boolean; userName?: string; silent?: boolean }
+      options?: { silent?: boolean; touchLogin?: boolean }
     ) => {
       if (!options?.silent) {
         setIsSyncing(true);
@@ -216,10 +190,24 @@ export default function App() {
         setAccessDeniedReason(null);
       }
       try {
-        if (options?.repairSchema) {
-          await ensureDatabaseSchema(targetId, activeToken, userEmail, options.userName || userEmail);
+        const sessionKey = `${normalizeEmail(userEmail)}`;
+        const shouldTouchLogin =
+          options?.touchLogin ?? loginLoggedForSessionRef.current !== sessionKey;
+        const res = await apiLoadSnapshot(shouldTouchLogin);
+
+        if (!res.success || !res.data) {
+          if (res.status === 'UNAUTHORIZED') {
+            setSnapshot(null);
+            setCurrentUser(null);
+            setAccessDeniedReason(
+              res.message || 'Your Google account is currently restricted by the administrator.'
+            );
+            return;
+          }
+          throw new Error(res.message || 'Unable to load database snapshot.');
         }
-        const data = await loadDatabaseSnapshot(targetId, activeToken);
+
+        const data = res.data;
         const normEmail = normalizeEmail(userEmail);
         const matchedUser = data.users.find((u) => u.googleEmail === normEmail);
 
@@ -227,7 +215,7 @@ export default function App() {
           setSnapshot(null);
           setCurrentUser(null);
           setAccessDeniedReason(
-            'Your Google account is not listed in the Users worksheet of this database.'
+            'Your Google account could not be verified in the Users worksheet.'
           );
           return;
         }
@@ -240,24 +228,20 @@ export default function App() {
           return;
         }
 
+        loginLoggedForSessionRef.current = sessionKey;
         setSnapshot(data);
         setCurrentUser(matchedUser);
-        setSessionNeedsRenewal(false);
-        saveSpreadsheetId(data.spreadsheetId);
-
-        // Log LOGIN once per spreadsheet/user session
-        const sessionKey = `${data.spreadsheetId}:${matchedUser.googleEmail}`;
-        if (loginLoggedForSessionRef.current !== sessionKey) {
-          loginLoggedForSessionRef.current = sessionKey;
-          updateUserLastLogin(data.spreadsheetId, activeToken, matchedUser).catch(() => undefined);
-        }
       } catch (err) {
-        if (err instanceof AuthExpiredError) {
+        if (err instanceof SessionExpiredError) {
           handleAuthExpired();
           return;
         }
         const message =
-          err instanceof Error ? err.message : 'Unable to connect to the Google Spreadsheet.';
+          err instanceof BackendNotConfiguredError
+            ? err.message
+            : err instanceof Error
+            ? err.message
+            : 'Unable to connect to the central database.';
         // Never wipe an active workspace on a transient network hiccup or rate limit.
         if (options?.silent && snapshotRef.current) {
           return;
@@ -276,7 +260,7 @@ export default function App() {
         setIsConnectingDb(false);
       }
     },
-    [handleAuthExpired, pushToast, saveSpreadsheetId]
+    [handleAuthExpired, pushToast]
   );
 
   useEffect(() => {
@@ -289,47 +273,29 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = initAuth(
-      (user, accessToken) => {
+      (user) => {
         setFirebaseUser(user);
-        setToken(accessToken);
-        setPendingReconnect(false);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
       () => {
         setFirebaseUser(null);
-        setToken(null);
-        setPendingReconnect(false);
         setNeedsAuth(true);
         setSnapshot(null);
         setCurrentUser(null);
         setAccessDeniedReason(null);
-        setIsCheckingAuth(false);
-      },
-      (persistedUser) => {
-        setFirebaseUser(persistedUser);
-        setToken(null);
-        if (snapshotRef.current) {
-          // Avoid logging out mid-work when Firebase rotates its internal auth state.
-          setSessionNeedsRenewal(true);
-        } else {
-          setPendingReconnect(true);
-          setNeedsAuth(false);
-        }
         setIsCheckingAuth(false);
       }
     );
     return unsubscribe;
   }, []);
 
-  // Automatically sync if user signs in and already has a saved spreadsheetId
+  // Automatically sync whenever Firebase user is signed in.
   useEffect(() => {
-    if (!needsAuth && token && firebaseUser?.email && spreadsheetId && !snapshot && !accessDeniedReason && !dbError && !isSyncing) {
-      syncDatabase(spreadsheetId, token, firebaseUser.email, {
-        userName: firebaseUser.displayName || undefined,
-      });
+    if (!needsAuth && firebaseUser?.email && !snapshot && !accessDeniedReason && !dbError && !isSyncing) {
+      syncDatabase(firebaseUser.email);
     }
-  }, [needsAuth, token, firebaseUser, spreadsheetId, snapshot, accessDeniedReason, dbError, isSyncing, syncDatabase]);
+  }, [needsAuth, firebaseUser, snapshot, accessDeniedReason, dbError, isSyncing, syncDatabase]);
 
   const handleLogin = async (loginHint?: string) => {
     setIsLoggingIn(true);
@@ -339,14 +305,11 @@ export default function App() {
       const result = await googleSignIn(loginHint ? { loginHint } : undefined);
       if (result) {
         setFirebaseUser(result.user);
-        setToken(result.accessToken);
-        setPendingReconnect(false);
-        setSessionNeedsRenewal(false);
         setNeedsAuth(false);
-        if (spreadsheetId && result.user.email) {
-          await syncDatabase(spreadsheetId, result.accessToken, result.user.email, {
-            userName: result.user.displayName || undefined,
+        if (result.user.email) {
+          await syncDatabase(result.user.email, {
             silent: Boolean(snapshotRef.current),
+            touchLogin: true,
           });
         }
       }
@@ -367,14 +330,7 @@ export default function App() {
       } else if (code === 'auth/cancelled-popup-request') {
         setAuthNotice('A sign-in window is already open. Please complete it and try again.');
       } else {
-        const msg =
-          err instanceof Error && err.message.includes('Google Sheets permission')
-            ? err.message
-            : 'Sign-in could not be completed. Please try again.';
-        setAuthNotice(msg);
-        if (snapshotRef.current) {
-          pushToast('error', 'Reconnect failed', msg);
-        }
+        setAuthNotice('Sign-in could not be completed. Please try again.');
       }
     } finally {
       setIsLoggingIn(false);
@@ -387,8 +343,6 @@ export default function App() {
     setCurrentUser(null);
     setAccessDeniedReason(null);
     setDbError(null);
-    setPendingReconnect(false);
-    setSessionNeedsRenewal(false);
     setActivePage('dashboard');
     try {
       window.sessionStorage.removeItem(ACTIVE_PAGE_STORAGE_KEY);
@@ -399,24 +353,23 @@ export default function App() {
   };
 
   const handleSwitchSpreadsheet = () => {
-    loginLoggedForSessionRef.current = '';
-    setSnapshot(null);
-    setCurrentUser(null);
-    setAccessDeniedReason(null);
-    setDbError(null);
-    saveSpreadsheetId(CENTRAL_SPREADSHEET_ID);
+    if (firebaseUser?.email) {
+      syncDatabase(firebaseUser.email);
+      pushToast(
+        'info',
+        'Central Server Database',
+        'The spreadsheet ID is managed securely via GOOGLE_SPREADSHEET_ID on Vercel.'
+      );
+    }
   };
 
   const handleManualSync = async () => {
-    const activeToken = getAccessToken() || token;
-    if (!activeToken || !firebaseUser?.email || !snapshot) {
+    if (!firebaseUser?.email || !snapshot) {
       handleAuthExpired();
       return;
     }
-    await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
-    if (!sessionNeedsRenewal) {
-      pushToast('info', 'Synchronized', 'Loaded latest records from Google Sheets.');
-    }
+    await syncDatabase(firebaseUser.email);
+    pushToast('info', 'Synchronized', 'Loaded latest records from Google Sheets.');
   };
 
   const runConfirmed = useCallback(async (action: () => Promise<void>) => {
@@ -433,25 +386,17 @@ export default function App() {
     sectorId: string,
     notes: string
   ): Promise<ApiResponse<CheckResultData>> => {
-    const activeToken = getAccessToken() || token;
-    if (!activeToken || !firebaseUser?.email || !snapshot) {
+    if (!firebaseUser?.email || !snapshot) {
       handleAuthExpired();
       return { success: false, status: 'UNAUTHORIZED', message: 'Session expired.' };
     }
     try {
-      const response = await checkEmailAvailability(
-        snapshot.spreadsheetId,
-        activeToken,
-        firebaseUser.email,
-        email,
-        sectorId,
-        notes
-      );
+      const response = await apiCheckEmail(email, sectorId, notes);
       // Refresh logs & records silently so dashboard counters stay accurate without disrupting work
-      syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email, { silent: true }).catch(() => undefined);
+      syncDatabase(firebaseUser.email, { silent: true }).catch(() => undefined);
       return response;
     } catch (err) {
-      if (err instanceof AuthExpiredError) {
+      if (err instanceof SessionExpiredError) {
         handleAuthExpired();
         return { success: false, status: 'UNAUTHORIZED', message: 'Session expired.' };
       }
@@ -468,7 +413,7 @@ export default function App() {
       isOpen: true,
       title: 'Confirm Email Registration',
       description:
-        'This will append a new record to the Email_Records worksheet after repeating the duplicate check under a write lock.',
+        'This will append a new record to the Email_Records worksheet after repeating the duplicate check.',
       details: [
         { label: 'Normalized Email', value: data.normalizedEmail },
         { label: 'Usage Sector', value: data.sectorName },
@@ -478,20 +423,12 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) {
+          if (!firebaseUser?.email || !snapshot) {
             handleAuthExpired();
             return;
           }
           try {
-            const res = await registerEmailRecord(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              data.email,
-              data.sectorId,
-              data.notes
-            );
+            const res = await apiRegisterEmail(data.email, data.sectorId, data.notes);
             if (res.status === 'DUPLICATE') {
               pushToast('error', 'Duplicate Blocked', res.message);
               setCheckerExternalResult(res as ApiResponse<CheckResultData>);
@@ -501,9 +438,9 @@ export default function App() {
             } else {
               pushToast('error', 'Registration Failed', res.message);
             }
-            await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+            await syncDatabase(firebaseUser.email);
           } catch (err) {
-            if (err instanceof AuthExpiredError) {
+            if (err instanceof SessionExpiredError) {
               handleAuthExpired();
               return;
             }
@@ -528,25 +465,18 @@ export default function App() {
       variant: 'warning',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateEmailRecordStatus(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              record.recordId,
-              'ARCHIVED'
-            );
+            const res = await apiUpdateRecord(record.recordId, 'ARCHIVED');
             if (res.success) {
               pushToast('success', 'Record Archived', res.message);
               setDetailRecord(null);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Archive Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -567,25 +497,18 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateEmailRecordStatus(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              record.recordId,
-              'ACTIVE'
-            );
+            const res = await apiUpdateRecord(record.recordId, 'ACTIVE');
             if (res.success) {
               pushToast('success', 'Record Restored', res.message);
               setDetailRecord(null);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Restore Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -605,26 +528,18 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateEmailRecordStatus(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              record.recordId,
-              record.status,
-              notes
-            );
+            const res = await apiUpdateRecord(record.recordId, record.status, notes);
             if (res.success && res.data) {
               pushToast('success', 'Notes Updated', res.message);
               setDetailRecord(res.data);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Update Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -645,26 +560,20 @@ export default function App() {
       variant: 'danger',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) {
+          if (!firebaseUser?.email || !snapshot) {
             handleAuthExpired();
             return;
           }
           try {
-            const res = await deleteActivityLogs(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              logIds
-            );
+            const res = await apiDeleteLogs(logIds);
             if (res.success) {
               pushToast('success', 'History Cleaned Up', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Delete Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Delete Failed', err instanceof Error ? err.message : 'Unable to delete logs.');
           }
         }),
@@ -685,27 +594,21 @@ export default function App() {
       variant: 'danger',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) {
+          if (!firebaseUser?.email || !snapshot) {
             handleAuthExpired();
             return;
           }
           try {
-            const res = await deleteEmailRecords(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              recordIds
-            );
+            const res = await apiDeleteRecords(recordIds);
             if (res.success) {
               pushToast('success', 'Records Deleted', res.message);
               setDetailRecord(null);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Delete Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Delete Failed', err instanceof Error ? err.message : 'Unable to delete records.');
           }
         }),
@@ -725,24 +628,17 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await createSector(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              name,
-              description
-            );
+            const res = await apiCreateSector(name, description);
             if (res.success) {
               pushToast('success', 'Sector Created', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Unable to Create Sector', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Create failed.');
           }
         }),
@@ -771,24 +667,17 @@ export default function App() {
       variant: isDeactivating ? 'warning' : 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateSector(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              sector.sectorId,
-              { sectorName: name, description, status }
-            );
+            const res = await apiUpdateSector(sector.sectorId, name, description, status);
             if (res.success) {
               pushToast('success', 'Sector Updated', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Update Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -815,26 +704,17 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await createAuthorizedUser(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              email,
-              displayName,
-              role,
-              status
-            );
+            const res = await apiCreateUser(email, displayName, role, status);
             if (res.success) {
               pushToast('success', 'User Added', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Unable to Add User', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Add failed.');
           }
         }),
@@ -856,24 +736,17 @@ export default function App() {
       variant: isRisky ? 'warning' : 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateAuthorizedUser(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              user.userId,
-              { role, status }
-            );
+            const res = await apiUpdateUser(user.userId, role, status);
             if (res.success) {
               pushToast('success', 'User Updated', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Update Blocked', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -893,24 +766,17 @@ export default function App() {
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateSettingValue(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
-              setting.key,
-              value
-            );
+            const res = await apiUpdateSetting(setting.key, value);
             if (res.success) {
               pushToast('success', 'Setting Saved', res.message);
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Update Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
@@ -929,13 +795,9 @@ export default function App() {
       variant: grant ? 'primary' : 'warning',
       onConfirm: () =>
         runConfirmed(async () => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          if (!firebaseUser?.email || !snapshot) return;
           try {
-            const res = await updateSettingValue(
-              snapshot.spreadsheetId,
-              activeToken,
-              firebaseUser.email,
+            const res = await apiUpdateSetting(
               'SHEET_VIEWER_EMAILS',
               emails.join(','),
               'Comma-separated USER emails allowed to see the Google Sheet link button.'
@@ -946,22 +808,75 @@ export default function App() {
                 grant ? 'Sheet Access Granted' : 'Sheet Access Hidden',
                 `${targetEmail} ${grant ? 'can now see' : 'will no longer see'} the Sheet button.`
               );
-              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+              await syncDatabase(firebaseUser.email);
             } else {
               pushToast('error', 'Update Failed', res.message);
             }
           } catch (err) {
-            if (err instanceof AuthExpiredError) handleAuthExpired();
+            if (err instanceof SessionExpiredError) handleAuthExpired();
             else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
           }
         }),
     });
   };
 
+  const handleRequestSheetAccess = async () => {
+    if (!firebaseUser?.email || isRequestingSheet) return;
+    setIsRequestingSheet(true);
+    try {
+      const res = await apiRequestSheetAccess();
+      if (res.success) {
+        pushToast('success', 'Request Sent', 'Your request for Google Sheet access was sent to the admin.');
+        await syncDatabase(firebaseUser.email, { silent: true });
+      } else {
+        pushToast('error', 'Request Failed', res.message);
+      }
+    } catch (err) {
+      if (err instanceof SessionExpiredError) handleAuthExpired();
+      else pushToast('error', 'Request Failed', err instanceof Error ? err.message : 'Try again.');
+    } finally {
+      setIsRequestingSheet(false);
+    }
+  };
+
+  const handleResolveSheetRequest = (targetEmail: string, decision: 'ACCEPT' | 'REJECT') => {
+    setConfirmState({
+      isOpen: true,
+      title: decision === 'ACCEPT' ? 'Approve Sheet Access Request' : 'Reject Sheet Access Request',
+      description:
+        decision === 'ACCEPT'
+          ? 'Reveal the Sheet link button to this user inside the app. Remember to also share the Google Sheet as Viewer in Google Drive if they should open it directly.'
+          : 'Dismiss this user’s request for Google Sheet access.',
+      details: [{ label: 'User Email', value: targetEmail }],
+      confirmLabel: decision === 'ACCEPT' ? 'Accept Request' : 'Reject Request',
+      variant: decision === 'ACCEPT' ? 'primary' : 'warning',
+      onConfirm: () =>
+        runConfirmed(async () => {
+          if (!firebaseUser?.email || !snapshot) return;
+          try {
+            const res = await apiResolveSheetAccess(targetEmail, decision);
+            if (res.success) {
+              pushToast(
+                'success',
+                decision === 'ACCEPT' ? 'Request Approved' : 'Request Rejected',
+                res.message
+              );
+              await syncDatabase(firebaseUser.email);
+            } else {
+              pushToast('error', 'Action Failed', res.message);
+            }
+          } catch (err) {
+            if (err instanceof SessionExpiredError) handleAuthExpired();
+            else pushToast('error', 'Error', err instanceof Error ? err.message : 'Action failed.');
+          }
+        }),
+    });
+  };
+
   const canViewSheetButton = useMemo(() => {
-    if (!currentUser) return false;
+    if (!currentUser || !snapshot?.spreadsheetUrl) return false;
     if (currentUser.role === 'ADMIN') return true;
-    const raw = snapshot?.settings.find((s) => s.key === 'SHEET_VIEWER_EMAILS')?.value || '';
+    const raw = snapshot.settings.find((s) => s.key === 'SHEET_VIEWER_EMAILS')?.value || '';
     const allowed = new Set(
       raw
         .split(',')
@@ -969,6 +884,18 @@ export default function App() {
         .filter(Boolean)
     );
     return allowed.has(normalizeEmail(currentUser.googleEmail));
+  }, [currentUser, snapshot?.settings, snapshot?.spreadsheetUrl]);
+
+  const hasRequestedSheet = useMemo(() => {
+    if (!currentUser || currentUser.role === 'ADMIN') return false;
+    const raw = snapshot?.settings.find((s) => s.key === 'SHEET_REQUEST_EMAILS')?.value || '';
+    const pending = new Set(
+      raw
+        .split(',')
+        .map((e) => normalizeEmail(e))
+        .filter(Boolean)
+    );
+    return pending.has(normalizeEmail(currentUser.googleEmail));
   }, [currentUser, snapshot?.settings]);
 
   const navItems = useMemo(() => {
@@ -1005,22 +932,7 @@ export default function App() {
     );
   }
 
-  if (pendingReconnect && firebaseUser && !token) {
-    return (
-      <SessionReconnectScreen
-        userName={firebaseUser.displayName || firebaseUser.email || 'User'}
-        userEmail={firebaseUser.email || ''}
-        isSigningIn={isLoggingIn}
-        notice={authNotice}
-        onContinue={() => handleLogin(firebaseUser.email || undefined)}
-        onSignOut={handleLogout}
-      />
-    );
-  }
-
-  const hasActiveWorkspace = Boolean(snapshot && currentUser && firebaseUser && sessionNeedsRenewal);
-
-  if (needsAuth || !firebaseUser || (!token && !hasActiveWorkspace)) {
+  if (needsAuth || !firebaseUser) {
     return (
       <SignedOutScreen
         onSignIn={() => handleLogin()}
@@ -1036,13 +948,8 @@ export default function App() {
         userEmail={firebaseUser.email || 'Unknown'}
         reason={accessDeniedReason}
         onRetry={() => {
-          const activeToken = getAccessToken() || token;
-          if (!activeToken) {
-            handleLogin(firebaseUser.email || undefined);
-            return;
-          }
-          if (spreadsheetId && firebaseUser.email) {
-            syncDatabase(spreadsheetId, activeToken, firebaseUser.email);
+          if (firebaseUser.email) {
+            syncDatabase(firebaseUser.email);
           }
         }}
         onSignOut={handleLogout}
@@ -1058,13 +965,8 @@ export default function App() {
           error={dbError}
           isRetrying={isConnectingDb || isSyncing}
           onRetry={() => {
-            const activeToken = getAccessToken() || token;
-            if (!activeToken) {
-              handleLogin(firebaseUser.email || undefined);
-              return;
-            }
-            if (spreadsheetId && firebaseUser.email) {
-              syncDatabase(spreadsheetId, activeToken, firebaseUser.email);
+            if (firebaseUser.email) {
+              syncDatabase(firebaseUser.email);
             }
           }}
           onSignOut={handleLogout}
@@ -1259,7 +1161,7 @@ export default function App() {
               />
               Sync
             </button>
-            {canViewSheetButton && (
+            {canViewSheetButton ? (
               <a
                 href={snapshot.spreadsheetUrl}
                 target="_blank"
@@ -1269,35 +1171,34 @@ export default function App() {
                 Sheet
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
-            )}
+            ) : currentUser.role !== 'ADMIN' ? (
+              <button
+                type="button"
+                disabled={hasRequestedSheet || isRequestingSheet}
+                onClick={handleRequestSheetAccess}
+                className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
+                  hasRequestedSheet
+                    ? 'border-amber-200 bg-amber-50 text-amber-800 cursor-default'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60'
+                }`}
+              >
+                {hasRequestedSheet ? (
+                  <>
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    Sheet Requested
+                  </>
+                ) : (
+                  <>
+                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isRequestingSheet ? 'Sending...' : 'Request Sheet'}
+                  </>
+                )}
+              </button>
+            ) : null}
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
-          {sessionNeedsRenewal && (
-            <div
-              role="alert"
-              className="mb-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                <div className="text-xs leading-relaxed text-amber-900">
-                  <p className="font-semibold">Google Sheets session needs renewal</p>
-                  <p className="text-amber-800">
-                    Your work is still open—Google access tokens expire roughly every hour. Reconnect to keep saving changes.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={isLoggingIn}
-                onClick={() => handleLogin(firebaseUser.email || undefined)}
-                className="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-amber-800 disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                {isLoggingIn ? 'Reconnecting...' : 'Reconnect Session'}
-              </button>
-            </div>
-          )}
           {activePage === 'dashboard' && (
             <DashboardView
               snapshot={snapshot}
@@ -1385,16 +1286,23 @@ export default function App() {
               snapshot={snapshot}
               onSaveSetting={handleSaveSetting}
               onUpdateSheetViewers={handleUpdateSheetViewers}
+              onResolveSheetRequest={handleResolveSheetRequest}
               onSwitchSpreadsheet={handleSwitchSpreadsheet}
               onNotify={pushToast}
               onRepairSchema={async () => {
-                const activeToken = getAccessToken() || token;
-                if (!activeToken || !firebaseUser.email) return;
-                await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email, {
-                  repairSchema: true,
-                  userName: firebaseUser.displayName || undefined,
-                });
-                pushToast('success', 'Schema Verified', 'All 5 required worksheets are present.');
+                if (!firebaseUser.email) return;
+                try {
+                  const res = await apiRepairSchema();
+                  if (res.success) {
+                    await syncDatabase(firebaseUser.email);
+                    pushToast('success', 'Schema Verified', 'All required worksheets are present.');
+                  } else {
+                    pushToast('error', 'Schema Check Failed', res.message);
+                  }
+                } catch (err) {
+                  if (err instanceof SessionExpiredError) handleAuthExpired();
+                  else pushToast('error', 'Error', err instanceof Error ? err.message : 'Verification failed.');
+                }
               }}
             />
           )}
