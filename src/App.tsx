@@ -917,6 +917,60 @@ export default function App() {
     });
   };
 
+  const handleUpdateSheetViewers = (emails: string[], targetEmail: string, grant: boolean) => {
+    setConfirmState({
+      isOpen: true,
+      title: grant ? 'Allow Sheet Button Access' : 'Hide Sheet Button Access',
+      description: grant
+        ? 'Allow this user to see the Sheet link button in the top navigation bar.'
+        : 'Hide the Sheet link button from this user inside the app.',
+      details: [{ label: 'User Email', value: targetEmail }],
+      confirmLabel: grant ? 'Allow Access' : 'Hide Button',
+      variant: grant ? 'primary' : 'warning',
+      onConfirm: () =>
+        runConfirmed(async () => {
+          const activeToken = getAccessToken() || token;
+          if (!activeToken || !firebaseUser?.email || !snapshot) return;
+          try {
+            const res = await updateSettingValue(
+              snapshot.spreadsheetId,
+              activeToken,
+              firebaseUser.email,
+              'SHEET_VIEWER_EMAILS',
+              emails.join(','),
+              'Comma-separated USER emails allowed to see the Google Sheet link button.'
+            );
+            if (res.success) {
+              pushToast(
+                'success',
+                grant ? 'Sheet Access Granted' : 'Sheet Access Hidden',
+                `${targetEmail} ${grant ? 'can now see' : 'will no longer see'} the Sheet button.`
+              );
+              await syncDatabase(snapshot.spreadsheetId, activeToken, firebaseUser.email);
+            } else {
+              pushToast('error', 'Update Failed', res.message);
+            }
+          } catch (err) {
+            if (err instanceof AuthExpiredError) handleAuthExpired();
+            else pushToast('error', 'Error', err instanceof Error ? err.message : 'Update failed.');
+          }
+        }),
+    });
+  };
+
+  const canViewSheetButton = useMemo(() => {
+    if (!currentUser) return false;
+    if (currentUser.role === 'ADMIN') return true;
+    const raw = snapshot?.settings.find((s) => s.key === 'SHEET_VIEWER_EMAILS')?.value || '';
+    const allowed = new Set(
+      raw
+        .split(',')
+        .map((e) => normalizeEmail(e))
+        .filter(Boolean)
+    );
+    return allowed.has(normalizeEmail(currentUser.googleEmail));
+  }, [currentUser, snapshot?.settings]);
+
   const navItems = useMemo(() => {
     const isAdmin = currentUser?.role === 'ADMIN';
     const items: Array<{ id: NavPage; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
@@ -1205,15 +1259,17 @@ export default function App() {
               />
               Sync
             </button>
-            <a
-              href={snapshot.spreadsheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-            >
-              Sheet
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            {canViewSheetButton && (
+              <a
+                href={snapshot.spreadsheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                Sheet
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </header>
 
@@ -1326,6 +1382,7 @@ export default function App() {
             <SettingsView
               snapshot={snapshot}
               onSaveSetting={handleSaveSetting}
+              onUpdateSheetViewers={handleUpdateSheetViewers}
               onSwitchSpreadsheet={handleSwitchSpreadsheet}
               onNotify={pushToast}
               onRepairSchema={async () => {

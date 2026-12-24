@@ -121,6 +121,11 @@ export const DEFAULT_SETTINGS: Array<{ key: string; value: string; description: 
     value: '15',
     description: 'Default pagination size for record and activity tables.',
   },
+  {
+    key: 'SHEET_VIEWER_EMAILS',
+    value: '',
+    description: 'Comma-separated USER emails allowed to see the Google Sheet link button.',
+  },
 ];
 
 export class AuthExpiredError extends Error {
@@ -1557,7 +1562,8 @@ export async function updateSettingValue(
   accessToken: string,
   callerEmail: string,
   settingKey: string,
-  newValue: string
+  newValue: string,
+  defaultDescription?: string
 ): Promise<ApiResponse<SheetSetting>> {
   return withWriteLock(async () => {
     const authCheck = await verifyFreshCaller(spreadsheetId, accessToken, callerEmail, true);
@@ -1572,13 +1578,32 @@ export async function updateSettingValue(
     );
     const settings = parseSettings(res.values || []);
     const target = settings.find((s) => s.key === settingKey);
+    const cleaned = newValue.trim();
+
     if (!target) {
-      return { success: false, status: 'ERROR', message: 'Setting key not found.' };
+      const desc = defaultDescription || 'Application setting.';
+      await appendRow(spreadsheetId, accessToken, SHEET_NAMES.SETTINGS, [
+        settingKey,
+        cleaned,
+        desc,
+      ]);
+      await recordActivityLog(spreadsheetId, accessToken, {
+        action: 'SETTINGS_UPDATE',
+        result: 'UPDATED',
+        userEmail: authCheck.caller.googleEmail,
+        details: `Created setting ${settingKey}.`,
+      });
+      return {
+        success: true,
+        status: 'OK',
+        message: `Saved setting ${settingKey}.`,
+        data: { rowIndex: settings.length + 2, key: settingKey, value: cleaned, description: desc },
+      };
     }
 
     await updateRow(spreadsheetId, accessToken, SHEET_NAMES.SETTINGS, target.rowIndex, 'C', [
       target.key,
-      newValue.trim(),
+      cleaned,
       target.description,
     ]);
 
@@ -1586,14 +1611,14 @@ export async function updateSettingValue(
       action: 'SETTINGS_UPDATE',
       result: 'UPDATED',
       userEmail: authCheck.caller.googleEmail,
-      details: `Changed setting ${target.key} to "${newValue.trim()}".`,
+      details: `Changed setting ${target.key} to "${cleaned}".`,
     });
 
     return {
       success: true,
       status: 'OK',
       message: `Saved setting ${target.key}.`,
-      data: { ...target, value: newValue.trim() },
+      data: { ...target, value: cleaned },
     };
   });
 }
