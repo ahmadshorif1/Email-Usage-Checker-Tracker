@@ -98,7 +98,7 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   },
   tempmail: {
     title: 'Temp Mail & OTP Inbox',
-    subtitle: 'Free temporary email inbox and optional custom-domain Cloudflare OTP setup.',
+    subtitle: 'Generate disposable temporary email addresses and read incoming OTP codes.',
   },
   sectors: {
     title: 'Sector Management',
@@ -1327,6 +1327,7 @@ export default function App() {
               snapshot={snapshot}
               onSaveSetting={handleSaveSetting}
               onSwitchSpreadsheet={handleSwitchSpreadsheet}
+              onNotify={pushToast}
               onRepairSchema={async () => {
                 const activeToken = getAccessToken() || token;
                 if (!activeToken || !firebaseUser.email) return;
