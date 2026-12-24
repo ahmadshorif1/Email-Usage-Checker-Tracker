@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   Database,
   ExternalLink,
   FileSpreadsheet,
+  Inbox,
   Link2,
   LogOut,
   ShieldAlert,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { extractSpreadsheetId } from '../lib/validation';
@@ -43,8 +47,9 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-6 py-12 lg:py-16">
-        <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
+      <main className="flex-1">
+        <div className="mx-auto flex w-full max-w-6xl items-center px-6 py-12 lg:py-16">
+          <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
           <div className="flex flex-col justify-center lg:col-span-7">
             <p className="text-sm font-semibold text-blue-700">
               Centralized Email Registry
@@ -129,7 +134,163 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
               </div>
             </div>
           </div>
+          </div>
         </div>
+
+        <section
+          id="features"
+          aria-labelledby="features-heading"
+          className="border-t border-slate-200 bg-white px-6 py-14"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="max-w-2xl">
+              <h2
+                id="features-heading"
+                className="text-2xl font-bold tracking-tight text-slate-900"
+              >
+                Built for Clean, Duplicate-Free Email Operations
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Email Usage Checker &amp; Tracker gives teams a fast, structured workspace to check email availability, log daily work, and manage disposable verification inboxes without spreadsheets breaking down.
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  icon: ShieldCheck,
+                  title: 'Instant Duplicate Detection',
+                  description:
+                    'Check normalized email and sector pairs in seconds before registration to stop accidental double entries.',
+                },
+                {
+                  icon: BarChart3,
+                  title: 'Daily Work Reports',
+                  description:
+                    'Monitor daily registered emails and duplicate attempts by team member with month filters and CSV export.',
+                },
+                {
+                  icon: Inbox,
+                  title: 'Free Temp Mail Inbox',
+                  description:
+                    'Create disposable email addresses directly in the workspace to receive messages and detect OTP codes quickly.',
+                },
+                {
+                  icon: Users,
+                  title: 'Role-Based Admin Control',
+                  description:
+                    'Approve team users, manage sectors, clean up old records, and control direct spreadsheet link visibility.',
+                },
+              ].map(({ icon: Icon, title, description }) => (
+                <article
+                  key={title}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-5"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    {description}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="how-it-works-heading"
+          className="border-t border-slate-200 bg-slate-50 px-6 py-14"
+        >
+          <div className="mx-auto max-w-6xl">
+            <h2
+              id="how-it-works-heading"
+              className="text-2xl font-bold tracking-tight text-slate-900"
+            >
+              How It Works
+            </h2>
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {[
+                {
+                  step: '01',
+                  title: 'Sign in with Google',
+                  description:
+                    'Authenticate securely with your authorized Google account. Access tokens stay in memory only and are never stored in the browser.',
+                },
+                {
+                  step: '02',
+                  title: 'Verify & Register Emails',
+                  description:
+                    'Select a sector, check whether the address was already used, and save valid entries straight to your shared Google Sheets database.',
+                },
+                {
+                  step: '03',
+                  title: 'Review Team Reports',
+                  description:
+                    'Admins and team members review daily progress, export summaries, and keep records organized by month and sector.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="rounded-xl border border-slate-200 bg-white p-6"
+                >
+                  <span className="font-mono text-xs font-semibold text-blue-700">
+                    {item.step}
+                  </span>
+                  <h3 className="mt-2 text-base font-semibold text-slate-900">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="faq-heading"
+          className="border-t border-slate-200 bg-white px-6 py-14"
+        >
+          <div className="mx-auto max-w-6xl">
+            <h2
+              id="faq-heading"
+              className="text-2xl font-bold tracking-tight text-slate-900"
+            >
+              Frequently Asked Questions
+            </h2>
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+              {[
+                {
+                  q: 'What is Email Usage Checker & Tracker?',
+                  a: 'It is a web application for teams that need to check whether an email address has already been used for a specific platform or sector, log daily activity, and prevent duplicates.',
+                },
+                {
+                  q: 'Can the same email be used in different sectors?',
+                  a: 'Yes. Duplicate checks are scoped per sector, so one email address can be registered in separate sectors while blocking duplicate entries inside the same sector.',
+                },
+                {
+                  q: 'Where is team data stored?',
+                  a: 'All users, sectors, email records, daily stats, activity logs, and settings are stored in your team’s shared Google Sheets database for easy ownership and backup.',
+                },
+                {
+                  q: 'Who can access the workspace?',
+                  a: 'Only authorized Google accounts marked ACTIVE by an administrator can sign in and use the central team registry.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.q}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-5"
+                >
+                  <h3 className="text-sm font-semibold text-slate-900">{item.q}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-slate-200 bg-white px-6 py-4">
