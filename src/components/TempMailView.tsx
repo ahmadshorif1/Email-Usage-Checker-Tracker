@@ -26,7 +26,7 @@ import {
 } from '../lib/tempMail';
 import { formatDateTime } from '../lib/validation';
 
-const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account';
+const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account_v2';
 const CUSTOM_WORKER_URL_KEY = 'email_tracker_custom_worker_url';
 
 interface TempMailViewProps {
@@ -271,7 +271,7 @@ export const TempMailView: React.FC<TempMailViewProps> = ({ onNotify }) => {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Instant Free Temporary Email (Mail.tm)
+                  Instant Free Temporary Email (Guerrilla Mail)
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Generate a disposable address and receive OTP codes directly below. Public domains may be blocked by some sites and expire automatically.

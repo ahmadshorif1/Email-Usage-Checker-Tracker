@@ -1,5 +1,15 @@
-const MAIL_TM_BASE = 'https://api.mail.tm';
+const GM_BASE = 'https://api.guerrillamail.com/ajax.php';
 const PROXY_BASE = '/api/temp-mail';
+
+export const TEMP_MAIL_DOMAINS = [
+  'sharklasers.com',
+  'guerrillamailblock.com',
+  'guerrillamail.info',
+  'grr.la',
+  'spam4.me',
+  'pokemail.net',
+  'guerrillamail.com',
+];
 
 export interface TempMailAccount {
   id: string;
@@ -21,6 +31,33 @@ export interface TempMailMessageDetail extends TempMailMessageSummary {
   text: string;
 }
 
+interface GmListItem {
+  mail_id?: string | number;
+  mail_from?: string;
+  mail_subject?: string;
+  mail_excerpt?: string;
+  mail_body?: string;
+  mail_timestamp?: string | number;
+  mail_read?: string | number;
+}
+
+interface GmCheckResponse {
+  list?: GmListItem[];
+  auth?: { success?: boolean };
+  error?: string;
+}
+
+interface GmFetchResponse {
+  mail_id?: string | number;
+  mail_from?: string;
+  mail_subject?: string;
+  mail_excerpt?: string;
+  mail_body?: string;
+  mail_timestamp?: string | number;
+  mail_read?: string | number;
+  error?: string;
+}
+
 async function tryProxyFetch<T>(
   proxyUrl: string,
   proxyInit: RequestInit,
@@ -29,7 +66,7 @@ async function tryProxyFetch<T>(
   try {
     const res = await fetch(proxyUrl, proxyInit);
     const contentType = res.headers.get('content-type') || '';
-    // Static Vite dev server returns HTML (index.html) or 404 when /api/temp-mail isn't mounted
+    // Static Vite dev server returns HTML or 404 when /api/temp-mail isn't mounted
     if (res.status === 404 || !contentType.includes('json')) {
       return await fallbackFn();
     }
@@ -42,7 +79,6 @@ async function tryProxyFetch<T>(
     }
     return data as T;
   } catch (err) {
-    // Only fall back when the proxy route itself is unreachable; rethrow real API errors
     if (err instanceof TypeError) {
       return await fallbackFn();
     }
@@ -51,142 +87,15 @@ async function tryProxyFetch<T>(
 }
 
 export async function fetchTempMailDomains(): Promise<string[]> {
-  const data = await tryProxyFetch<{ 'hydra:member'?: Array<{ domain: string; isActive?: boolean }> }>(
-    `${PROXY_BASE}?action=domains`,
-    { method: 'GET' },
-    async () => {
-      const res = await fetch(`${MAIL_TM_BASE}/domains?page=1`);
-      if (!res.ok) throw new Error('Unable to load temporary email domains.');
-      return res.json();
-    }
-  );
-  const members = data?.['hydra:member'] || [];
-  const active = members.filter((m) => m.isActive !== false && m.domain).map((m) => m.domain);
-  if (active.length === 0) {
-    throw new Error('No temporary email domains are currently available. Please retry shortly.');
-  }
-  return active;
+  return [...TEMP_MAIL_DOMAINS];
 }
 
-function generateRandomString(length: number): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  const buf = new Uint8Array(length);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(buf);
-  } else {
-    for (let i = 0; i < length; i++) buf[i] = Math.floor(Math.random() * 256);
+function gmTimestampToIso(ts?: string | number): string {
+  const num = Number(ts ?? 0);
+  if (Number.isFinite(num) && num > 100000000) {
+    return new Date(num * 1000).toISOString();
   }
-  return Array.from(buf, (b) => chars[b % chars.length]).join('');
-}
-
-export async function createTempMailAccount(
-  domain: string,
-  customPrefix?: string
-): Promise<TempMailAccount> {
-  const cleanedPrefix = (customPrefix || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, '');
-  const prefix = cleanedPrefix.length >= 3 ? cleanedPrefix : `tmp${generateRandomString(8)}`;
-  const address = `${prefix}@${domain}`;
-  const password = `Pw!${generateRandomString(14)}`;
-
-  const payload = await tryProxyFetch<{ account: { id: string; address: string }; token: string }>(
-    `${PROXY_BASE}?action=create`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address, password }),
-    },
-    async () => {
-      const createRes = await fetch(`${MAIL_TM_BASE}/accounts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, password }),
-      });
-      const createData = await createRes.json().catch(() => ({}));
-      if (!createRes.ok) {
-        throw new Error(createData?.detail || createData?.message || 'Unable to create temp mailbox. Try another prefix.');
-      }
-      const tokenRes = await fetch(`${MAIL_TM_BASE}/token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, password }),
-      });
-      const tokenData = await tokenRes.json().catch(() => ({}));
-      if (!tokenRes.ok || !tokenData?.token) {
-        throw new Error('Mailbox created, but token could not be issued. Please try again.');
-      }
-      return { account: createData, token: tokenData.token };
-    }
-  );
-
-  return {
-    id: payload.account.id,
-    address: payload.account.address,
-    token: payload.token,
-    createdAt: new Date().toISOString(),
-  };
-}
-
-export async function fetchTempMailMessages(token: string): Promise<TempMailMessageSummary[]> {
-  const data = await tryProxyFetch<{ 'hydra:member'?: TempMailMessageSummary[] }>(
-    `${PROXY_BASE}?action=messages`,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-    },
-    async () => {
-      const res = await fetch(`${MAIL_TM_BASE}/messages?page=1`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        throw new Error('MAILBOX_EXPIRED');
-      }
-      if (!res.ok) throw new Error(`Unable to refresh inbox (${res.status}).`);
-      return res.json();
-    }
-  );
-  return data?.['hydra:member'] || [];
-}
-
-export async function fetchTempMailMessageDetail(
-  token: string,
-  messageId: string
-): Promise<TempMailMessageDetail> {
-  const data = await tryProxyFetch<TempMailMessageDetail & { html?: string[] }>(
-    `${PROXY_BASE}?action=message&id=${encodeURIComponent(messageId)}`,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-    },
-    async () => {
-      const res = await fetch(`${MAIL_TM_BASE}/messages/${encodeURIComponent(messageId)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error(`Unable to open message (${res.status}).`);
-      return res.json();
-    }
-  );
-
-  let plainText = typeof data.text === 'string' && data.text.trim() ? data.text.trim() : '';
-
-  if (!plainText && Array.isArray(data.html) && data.html.length > 0) {
-    plainText = extractPlainTextFromHtml(data.html.join('\n'));
-  }
-  if (!plainText) {
-    plainText = data.intro || '(No plain-text body provided.)';
-  }
-
-  return {
-    id: data.id,
-    from: data.from,
-    subject: data.subject || '(No Subject)',
-    intro: data.intro || '',
-    createdAt: data.createdAt,
-    seen: data.seen,
-    text: plainText,
-  };
+  return new Date().toISOString();
 }
 
 /**
@@ -202,21 +111,158 @@ function extractPlainTextFromHtml(html: string): string {
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function normalizeGmBody(raw?: string, fallback?: string): string {
+  const content = (raw || '').trim();
+  if (!content) return (fallback || '').trim() || '(No message body provided.)';
+  if (/<[a-z][\s\S]*>/i.test(content)) {
+    const stripped = extractPlainTextFromHtml(content);
+    if (stripped) return stripped;
+  }
+  return content;
+}
+
+export async function createTempMailAccount(
+  domain: string,
+  customPrefix?: string
+): Promise<TempMailAccount> {
+  const cleanedPrefix = (customPrefix || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+  const chosenDomain = TEMP_MAIL_DOMAINS.includes(domain) ? domain : TEMP_MAIL_DOMAINS[0];
+
+  const payload = await tryProxyFetch<{ account: { id: string; address: string }; token: string }>(
+    `${PROXY_BASE}?action=create`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: cleanedPrefix, domain: chosenDomain }),
+    },
+    async () => {
+      const initRes = await fetch(`${GM_BASE}?f=get_email_address&lang=en`);
+      const initData = (await initRes.json().catch(() => ({}))) as {
+        email_addr?: string;
+        sid_token?: string;
+      };
+      if (!initRes.ok || !initData.sid_token || !initData.email_addr) {
+        throw new Error('Unable to create temporary mailbox right now. Please try again.');
+      }
+
+      let token = initData.sid_token;
+      let userPart = initData.email_addr.split('@')[0];
+
+      if (cleanedPrefix.length >= 3) {
+        const setRes = await fetch(
+          `${GM_BASE}?f=set_email_user&email_user=${encodeURIComponent(cleanedPrefix)}&lang=en&sid_token=${encodeURIComponent(token)}`
+        );
+        const setData = (await setRes.json().catch(() => ({}))) as {
+          email_addr?: string;
+          sid_token?: string;
+        };
+        if (setRes.ok && setData.email_addr) {
+          userPart = setData.email_addr.split('@')[0];
+          if (setData.sid_token) token = setData.sid_token;
+        }
+      }
+
+      return {
+        account: {
+          id: userPart,
+          address: `${userPart}@${chosenDomain}`,
+        },
+        token,
+      };
+    }
+  );
+
+  return {
+    id: payload.account.id,
+    address: payload.account.address,
+    token: payload.token,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchTempMailMessages(token: string): Promise<TempMailMessageSummary[]> {
+  const data = await tryProxyFetch<GmCheckResponse>(
+    `${PROXY_BASE}?action=messages`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    async () => {
+      const res = await fetch(
+        `${GM_BASE}?f=check_email&seq=0&sid_token=${encodeURIComponent(token)}`
+      );
+      if (res.status === 401) {
+        throw new Error('MAILBOX_EXPIRED');
+      }
+      if (!res.ok) throw new Error(`Unable to refresh inbox (${res.status}).`);
+      return res.json();
+    }
+  );
+
+  if (data?.auth?.success === false) {
+    throw new Error('MAILBOX_EXPIRED');
+  }
+
+  const list = Array.isArray(data?.list) ? data.list : [];
+  return list
+    .filter((item) => item.mail_id !== undefined && item.mail_id !== null)
+    .map((item) => ({
+      id: String(item.mail_id),
+      from: { address: String(item.mail_from || 'Unknown sender') },
+      subject: String(item.mail_subject || '(No Subject)'),
+      intro: String(item.mail_excerpt || ''),
+      createdAt: gmTimestampToIso(item.mail_timestamp),
+      seen: String(item.mail_read) === '1',
+    }));
+}
+
+export async function fetchTempMailMessageDetail(
+  token: string,
+  messageId: string
+): Promise<TempMailMessageDetail> {
+  const data = await tryProxyFetch<GmFetchResponse>(
+    `${PROXY_BASE}?action=message&id=${encodeURIComponent(messageId)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    async () => {
+      const res = await fetch(
+        `${GM_BASE}?f=fetch_email&email_id=${encodeURIComponent(messageId)}&sid_token=${encodeURIComponent(token)}`
+      );
+      if (res.status === 401) {
+        throw new Error('MAILBOX_EXPIRED');
+      }
+      if (!res.ok) throw new Error(`Unable to open message (${res.status}).`);
+      return res.json();
+    }
+  );
+
+  return {
+    id: String(data.mail_id ?? messageId),
+    from: { address: String(data.mail_from || 'Unknown sender') },
+    subject: String(data.mail_subject || '(No Subject)'),
+    intro: String(data.mail_excerpt || ''),
+    createdAt: gmTimestampToIso(data.mail_timestamp),
+    seen: String(data.mail_read) === '1',
+    text: normalizeGmBody(data.mail_body, data.mail_excerpt),
+  };
+}
+
 export async function deleteTempMailAccount(token: string, accountId: string): Promise<void> {
   await tryProxyFetch(
-    `${PROXY_BASE}?action=delete&id=${encodeURIComponent(accountId)}`,
+    `${PROXY_BASE}?action=delete&id=${encodeURIComponent(accountId)}&addr=${encodeURIComponent(accountId)}`,
     {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     },
     async () => {
-      const res = await fetch(`${MAIL_TM_BASE}/accounts/${encodeURIComponent(accountId)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok && res.status !== 204) {
-        throw new Error('Unable to remove mailbox.');
-      }
+      await fetch(
+        `${GM_BASE}?f=forget_me&email_addr=${encodeURIComponent(accountId)}&sid_token=${encodeURIComponent(token)}`
+      ).catch(() => undefined);
       return { ok: true };
     }
   );
@@ -229,7 +275,6 @@ export function extractOtpCodes(text: string): string[] {
   if (!text) return [];
   const matches = new Set<string>();
 
-  // Prioritize numbers near OTP/code/verification keywords
   const keywordRegex =
     /(?:otp|code|verify|verification|pin|passcode|token|one[- ]time)[^0-9]{0,24}(\d{4,8})\b/gi;
   let m: RegExpExecArray | null;
@@ -237,7 +282,6 @@ export function extractOtpCodes(text: string): string[] {
     if (m[1]) matches.add(m[1]);
   }
 
-  // Fallback: standalone 6-digit codes
   if (matches.size === 0) {
     const fallbackRegex = /\b(\d{6})\b/g;
     while ((m = fallbackRegex.exec(text)) !== null) {
