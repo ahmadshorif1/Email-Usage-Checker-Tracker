@@ -26,6 +26,7 @@ export type NavPage =
   | 'records'
   | 'daily'
   | 'tempmail'
+  | 'billing'
   | 'sectors'
   | 'users'
   | 'activity'
@@ -140,3 +141,65 @@ export interface ConfirmationState {
   isProcessing?: boolean;
   onConfirm: () => Promise<void> | void;
 }
+
+export type PlanTier = 'FREE' | 'PRO';
+export type BillingGateway = 'UDDOKTAPAY' | 'LEMONSQUEEZY' | 'ADMIN';
+export type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+
+export interface PaymentItem {
+  paymentId: string;
+  email: string;
+  gateway: BillingGateway;
+  invoiceId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  createdAt: string;
+  verifiedAt: string;
+  plan: string;
+}
+
+export interface SubscriptionItem {
+  email: string;
+  plan: PlanTier;
+  status: SubscriptionState;
+  gateway: BillingGateway | '';
+  paymentRef: string;
+  amount: number;
+  currency: string;
+  expiresAt: string;
+  updatedAt: string;
+}
+
+export interface BillingPricing {
+  bdt: number;
+  usd: number;
+  freeMailboxLimit: number;
+}
+
+export interface BillingStatus {
+  plan: PlanTier;
+  effectivePlan: PlanTier;
+  isAdmin: boolean;
+  status: SubscriptionState;
+  gateway: BillingGateway | '';
+  expiresAt: string;
+  pricing: BillingPricing;
+  gateways: {
+    uddoktapay: boolean;
+    lemonsqueezy: boolean;
+  };
+  payments: PaymentItem[];
+}
+
+export interface AdminBillingOverview {
+  summary: {
+    activeProUsers: number;
+    totalPayments: number;
+    revenueBdt: number;
+    revenueUsd: number;
+  };
+  subscriptions: SubscriptionItem[];
+  payments: PaymentItem[];
+}
+

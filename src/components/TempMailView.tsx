@@ -20,17 +20,24 @@ import {
   fetchTempMailMessages,
 } from '../lib/tempMail';
 import { formatDateTime } from '../lib/validation';
-import { SheetUser } from '../types';
+import { PlanTier, SheetUser } from '../types';
 import { CustomDomainInbox } from './CustomDomainInbox';
 
 const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account_v2';
 
 interface TempMailViewProps {
   currentUser: SheetUser;
+  planTier?: PlanTier;
+  onNavigateBilling?: () => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void;
 }
 
-export const TempMailView: React.FC<TempMailViewProps> = ({ currentUser, onNotify }) => {
+export const TempMailView: React.FC<TempMailViewProps> = ({
+  currentUser,
+  planTier,
+  onNavigateBilling,
+  onNotify,
+}) => {
   const [mode, setMode] = useState<'custom' | 'free'>('custom');
   const [domains, setDomains] = useState<string[]>([]);
   const [selectedDomain, setSelectedDomain] = useState('');
@@ -202,7 +209,12 @@ export const TempMailView: React.FC<TempMailViewProps> = ({ currentUser, onNotif
       </div>
 
       {mode === 'custom' ? (
-        <CustomDomainInbox currentUser={currentUser} onNotify={onNotify} />
+        <CustomDomainInbox
+          currentUser={currentUser}
+          planTier={planTier}
+          onNavigateBilling={onNavigateBilling}
+          onNotify={onNotify}
+        />
       ) : (
         <>
       {/* Generator Card */}

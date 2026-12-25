@@ -322,6 +322,15 @@ export class CustomMailNotConfiguredError extends Error {
   }
 }
 
+export class CustomMailPlanLimitError extends Error {
+  limit: number;
+  constructor(message: string, limit: number) {
+    super(message);
+    this.name = 'CustomMailPlanLimitError';
+    this.limit = limit;
+  }
+}
+
 async function callCustomMailApi<T>(
   idToken: string,
   action: string,
@@ -360,6 +369,12 @@ async function callCustomMailApi<T>(
         String(data.error || 'Custom domain inbox is not configured on the server yet.')
       );
     }
+    if (res.status === 402 && data?.code === 'PLAN_LIMIT') {
+      throw new CustomMailPlanLimitError(
+        String(data.error || 'Free plan mailbox limit reached. Upgrade to Pro.'),
+        Number(data.limit ?? 5) || 5
+      );
+    }
     throw new Error(String(data?.error || `Request failed (${res.status}).`));
   }
   return data as T;
@@ -367,7 +382,13 @@ async function callCustomMailApi<T>(
 
 export async function listCustomMailboxes(
   idToken: string
-): Promise<{ domain: string; isAdmin: boolean; mailboxes: CustomMailbox[] }> {
+): Promise<{
+  domain: string;
+  isAdmin: boolean;
+  planTier?: 'FREE' | 'PRO';
+  freeMailboxLimit?: number;
+  mailboxes: CustomMailbox[];
+}> {
   return callCustomMailApi(idToken, 'mailboxes');
 }
 
@@ -501,7 +522,7 @@ export default {
   async fetch(request, env) {
     const cors = {
       'Access-Control-Allow-Origin': request.headers.get('Origin') || '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Inbox-Key, X-Actor-Email, X-Actor-Is-Admin',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Inbox-Key, X-Actor-Email, X-Actor-Is-Admin, X-Actor-Can-Private',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
       'Content-Type': 'application/json',
     };
@@ -513,6 +534,7 @@ export default {
 
     const actorEmail = normalizeEmail(request.headers.get('X-Actor-Email'));
     const actorIsAdmin = request.headers.get('X-Actor-Is-Admin') === '1';
+    const actorCanPrivate = actorIsAdmin || request.headers.get('X-Actor-Can-Private') === '1';
     const url = new URL(request.url);
 
     // List mailboxes visible to the current user (plus per-user favorite status)
@@ -566,7 +588,7 @@ export default {
       }
 
       const ownerEmail = actorIsAdmin && body.ownerEmail ? normalizeEmail(body.ownerEmail) : actorEmail;
-      const visibility = actorIsAdmin && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
+      const visibility = actorCanPrivate && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
       await env.INBOX_DB.prepare(
         'INSERT INTO mailboxes (address, owner_email, assigned_by, visibility, note, created_at) VALUES (?, ?, ?, ?, ?, ?)'
       ).bind(address, ownerEmail, actorEmail, visibility, note, now).run();

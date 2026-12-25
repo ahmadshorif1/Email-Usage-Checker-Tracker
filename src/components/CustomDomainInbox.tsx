@@ -11,12 +11,13 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { SheetUser } from '../types';
+import { PlanTier, SheetUser } from '../types';
 import { getFirebaseIdToken } from '../lib/googleAuth';
 import {
   CustomDomainMessage,
   CustomMailbox,
   CustomMailNotConfiguredError,
+  CustomMailPlanLimitError,
   DEFAULT_CUSTOM_DOMAIN,
   createOrAssignCustomMailbox,
   deleteCustomMailbox,
@@ -29,6 +30,8 @@ import { formatDateTime, normalizeEmail } from '../lib/validation';
 
 interface CustomDomainInboxProps {
   currentUser: SheetUser;
+  planTier?: PlanTier;
+  onNavigateBilling?: () => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void;
 }
 
@@ -36,15 +39,20 @@ type ListFilter = 'mine' | 'team' | 'favorites';
 
 export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
   currentUser,
+  planTier,
+  onNavigateBilling,
   onNotify,
 }) => {
   const [domain, setDomain] = useState(DEFAULT_CUSTOM_DOMAIN);
   const [mailboxes, setMailboxes] = useState<CustomMailbox[]>([]);
+  const [serverPlanTier, setServerPlanTier] = useState<PlanTier | null>(null);
+  const [freeLimit, setFreeLimit] = useState<number>(5);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [notConfiguredMsg, setNotConfiguredMsg] = useState<string | null>(null);
 
   const [prefix, setPrefix] = useState('');
   const [note, setNote] = useState('');
+  const [makePrivate, setMakePrivate] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
 
   const [filterTab, setFilterTab] = useState<ListFilter>('mine');
@@ -60,6 +68,7 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
 
   const myEmail = normalizeEmail(currentUser.googleEmail);
   const isAdmin = currentUser.role === 'ADMIN';
+  const isPro = isAdmin || (serverPlanTier || planTier) === 'PRO';
 
   const copyText = async (text: string, key: string, label: string) => {
     try {
@@ -83,6 +92,8 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
         const data = await listCustomMailboxes(idToken);
         setDomain(data.domain || DEFAULT_CUSTOM_DOMAIN);
         setMailboxes(data.mailboxes);
+        if (data.planTier) setServerPlanTier(data.planTier);
+        if (data.freeMailboxLimit) setFreeLimit(data.freeMailboxLimit);
         setNotConfiguredMsg(null);
         setSelectedAddress((prev) => {
           if (prev && data.mailboxes.some((m) => m.address === prev)) return prev;
@@ -162,9 +173,11 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
       const res = await createOrAssignCustomMailbox(idToken, {
         prefix: useRandom ? '' : prefix.trim(),
         note: useRandom ? '' : note.trim(),
+        visibility: isPro && makePrivate ? 'PRIVATE' : 'SHARED',
       });
       setPrefix('');
       setNote('');
+      setMakePrivate(false);
       setMailboxes((prev) => {
         const rest = prev.filter((m) => m.address !== res.mailbox.address);
         return [res.mailbox, ...rest];
@@ -177,6 +190,11 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
         res.mailbox.address
       );
     } catch (err) {
+      if (err instanceof CustomMailPlanLimitError) {
+        onNotify('info', 'Free Plan Limit Reached', err.message);
+        onNavigateBilling?.();
+        return;
+      }
       onNotify(
         'error',
         'Could not create address',
@@ -234,14 +252,16 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
 
   const counts = useMemo(() => {
     let mine = 0;
+    let owned = 0;
     let team = 0;
     let fav = 0;
     for (const m of mailboxes) {
+      if (m.ownerEmail === myEmail) owned += 1;
       if (m.ownerEmail === myEmail || m.isFavorite) mine += 1;
       if (m.visibility === 'SHARED') team += 1;
       if (m.isFavorite) fav += 1;
     }
-    return { mine, team, fav };
+    return { mine, owned, team, fav };
   }, [mailboxes, myEmail]);
 
   const filteredMailboxes = useMemo(() => {
@@ -350,6 +370,39 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
               Random
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          {isPro ? (
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={makePrivate}
+                onChange={(e) => setMakePrivate(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
+              />
+              <Lock className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+              Make new address Private (only you &amp; admins can view)
+            </label>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                Free Plan: {counts.owned}/{freeLimit} owned @{domain} addresses
+              </span>
+              <span className="text-slate-400">·</span>
+              <span>Need unlimited or private mailboxes?</span>
+            </div>
+          )}
+
+          {!isPro && onNavigateBilling && (
+            <button
+              type="button"
+              onClick={onNavigateBilling}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap"
+            >
+              Upgrade to Pro
+            </button>
+          )}
         </div>
       </section>
 

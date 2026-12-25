@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import {
   Activity,
   ClipboardList,
+  CreditCard,
   Database,
   ExternalLink,
   FolderKanban,
@@ -18,10 +19,12 @@ import {
 } from 'lucide-react';
 import {
   ApiResponse,
+  BillingStatus,
   CheckResultData,
   ConfirmationState,
   DatabaseSnapshot,
   NavPage,
+  PlanTier,
   SectorStatus,
   SheetEmailRecord,
   SheetSector,
@@ -65,13 +68,15 @@ import { UsersView } from './components/UsersView';
 import { ActivityView } from './components/ActivityView';
 import { DailyWorkView } from './components/DailyWorkView';
 import { TempMailView } from './components/TempMailView';
+import { BillingView } from './components/BillingView';
 import { SettingsView } from './components/SettingsView';
 import { RecordDetailModal } from './components/RecordDetailModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ToastMessage, ToastStack } from './components/Toast';
+import { apiGetBillingStatus } from './lib/billingClient';
 
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
-const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'tempmail', 'sectors', 'users', 'activity', 'settings'];
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'tempmail', 'billing', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
@@ -93,6 +98,10 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   tempmail: {
     title: 'Temp Mail & OTP Inbox',
     subtitle: 'Create @newmail.store addresses, reuse saved team emails, or use instant free disposable mail.',
+  },
+  billing: {
+    title: 'Billing & Pro Plan',
+    subtitle: 'Upgrade with bKash/Nagad (UddoktaPay) or international cards (Lemon Squeezy) to unlock Pro features.',
   },
   sectors: {
     title: 'Sector Management',
@@ -131,6 +140,8 @@ export default function App() {
 
   const [activePage, setActivePage] = useState<NavPage>(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('billing')) return 'billing';
       const saved = window.sessionStorage.getItem(ACTIVE_PAGE_STORAGE_KEY) as NavPage | null;
       return saved && VALID_PAGES.includes(saved) ? saved : 'dashboard';
     } catch {
@@ -138,6 +149,7 @@ export default function App() {
     }
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null);
 
   const [checkerSeed, setCheckerSeed] = useState<{ email: string; sectorId: string }>({
     email: '',
@@ -291,6 +303,25 @@ export default function App() {
       syncDatabase(firebaseUser.email);
     }
   }, [needsAuth, firebaseUser, snapshot, accessDeniedReason, dbError, isSyncing, syncDatabase]);
+
+  // Silently fetch subscription plan tier after sign-in without blocking the app.
+  useEffect(() => {
+    if (!currentUser) {
+      setBillingStatus(null);
+      return;
+    }
+    let cancelled = false;
+    apiGetBillingStatus()
+      .then((res) => {
+        if (!cancelled) setBillingStatus(res);
+      })
+      .catch(() => {
+        // Keep app usable even if billing env vars are not configured yet.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.googleEmail]);
 
   const handleLogin = async (loginHint?: string) => {
     setIsLoggingIn(true);
@@ -836,6 +867,7 @@ export default function App() {
       { id: 'records', label: 'Email Records', icon: Database },
       { id: 'daily', label: 'Daily Work', icon: ClipboardList },
       { id: 'tempmail', label: 'Temp Mail', icon: Mail },
+      { id: 'billing', label: 'Billing & Pro', icon: CreditCard },
       { id: 'sectors', label: 'Sector Management', icon: FolderKanban, adminOnly: true },
       { id: 'users', label: 'User Management', icon: Users, adminOnly: true },
       { id: 'activity', label: 'Activity History', icon: Activity },
@@ -1151,6 +1183,11 @@ export default function App() {
             <RecordsView
               snapshot={snapshot}
               currentUser={currentUser}
+              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
+              onRequirePro={(feature) => {
+                pushToast('info', 'Pro Feature', `Upgrade to Pro to unlock ${feature}.`);
+                setActivePage('billing');
+              }}
               initialSectorFilter={recordsSectorFilter}
               onViewRecord={(rec) => setDetailRecord(rec)}
               onArchiveRecord={handleArchiveRecord}
@@ -1163,12 +1200,30 @@ export default function App() {
             <DailyWorkView
               snapshot={snapshot}
               currentUser={currentUser}
+              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
+              onRequirePro={(feature) => {
+                pushToast('info', 'Pro Feature', `Upgrade to Pro to unlock ${feature}.`);
+                setActivePage('billing');
+              }}
               onViewRecord={(rec) => setDetailRecord(rec)}
             />
           )}
 
           {activePage === 'tempmail' && (
-            <TempMailView currentUser={currentUser} onNotify={pushToast} />
+            <TempMailView
+              currentUser={currentUser}
+              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
+              onNavigateBilling={() => setActivePage('billing')}
+              onNotify={pushToast}
+            />
+          )}
+
+          {activePage === 'billing' && (
+            <BillingView
+              currentUser={currentUser}
+              onNotify={pushToast}
+              onStatusChange={(next) => setBillingStatus(next)}
+            />
           )}
 
           {activePage === 'sectors' && currentUser.role === 'ADMIN' && (

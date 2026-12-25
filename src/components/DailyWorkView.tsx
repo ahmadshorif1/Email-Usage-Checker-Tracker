@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Download, Eye, Search, Users } from 'lucide-react';
-import { DatabaseSnapshot, SheetEmailRecord, SheetUser } from '../types';
+import { DatabaseSnapshot, PlanTier, SheetEmailRecord, SheetUser } from '../types';
 import { escapeCsvCell, formatDateTime, normalizeEmail } from '../lib/validation';
 import { getLocalDateKey } from '../lib/sheetsDb';
 import { formatMonthLabel } from '../lib/dateGroups';
@@ -8,6 +8,8 @@ import { formatMonthLabel } from '../lib/dateGroups';
 interface DailyWorkViewProps {
   snapshot: DatabaseSnapshot;
   currentUser: SheetUser;
+  planTier?: PlanTier;
+  onRequirePro?: (feature: string) => void;
   onViewRecord: (record: SheetEmailRecord) => void;
 }
 
@@ -44,9 +46,12 @@ function formatReadableDate(dateKey: string): string {
 export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
   snapshot,
   currentUser,
+  planTier,
+  onRequirePro,
   onViewRecord,
 }) => {
   const isAdmin = currentUser.role === 'ADMIN';
+  const canExportCsv = isAdmin || planTier === 'PRO';
   const todayKey = getLocalDateKey();
   const yesterdayKey = getYesterdayKey();
   const thisMonthKey = todayKey.slice(0, 7);
@@ -213,6 +218,10 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
   }, [filteredWorkerDays, workerTotals.length]);
 
   const handleExportCsv = () => {
+    if (!canExportCsv) {
+      onRequirePro?.('CSV export of Daily Work Reports');
+      return;
+    }
     const headers = ['Date', 'Worker_Name', 'Worker_Email', 'New_Registered', 'Duplicates_Blocked', 'Total_Handled'];
     const rows = filteredWorkerDays.map((r) => [
       r.date,
@@ -326,11 +335,12 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
             <button
               type="button"
               onClick={handleExportCsv}
-              disabled={filteredWorkerDays.length === 0}
+              disabled={canExportCsv && filteredWorkerDays.length === 0}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+              title={canExportCsv ? 'Export report to CSV' : 'Pro feature: Upgrade to export CSV'}
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              CSV
+              {canExportCsv ? 'CSV' : 'CSV (Pro)'}
             </button>
           </div>
         </div>

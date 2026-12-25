@@ -1,10 +1,13 @@
 // Vercel Serverless Function proxy for @newmail.store Cloudflare Email Worker + D1.
 // Keeps CUSTOM_INBOX_WORKER_URL and CUSTOM_INBOX_API_KEY strictly on the server.
-import { createPublicKey, verify } from 'node:crypto';
+import { createPublicKey, createSign, verify } from 'node:crypto';
 
 const FIREBASE_JWK_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DEFAULT_PROJECT_ID = 'email-usage-checker---tracker';
+const DEFAULT_SPREADSHEET_ID = '1D0k9QmJIEthteXby0loXJgkJFWSBxCD2ViCoo227mAU';
 const DEFAULT_DOMAIN = 'newmail.store';
 
 interface ReqLike {
@@ -186,6 +189,87 @@ function getAdminSet(): Set<string> {
   );
 }
 
+function getFreeMailboxLimit(): number {
+  const n = Math.round(Number(process.env.FREE_MAILBOX_LIMIT));
+  if (!Number.isFinite(n) || n < 1 || n > 1000) return 5;
+  return n;
+}
+
+function base64UrlEncode(input: Buffer | string): string {
+  const buf = typeof input === 'string' ? Buffer.from(input, 'utf8') : input;
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+let cachedSaToken: { token: string; expiresAt: number } | null = null;
+
+async function isEmailActiveProInSheets(email: string): Promise<boolean> {
+  const saEmail = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim();
+  const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '';
+  if (!saEmail || !rawKey) return false;
+  const privateKey = rawKey.replace(/^"|"$/g, '').replace(/\\n/g, '\n');
+  if (!privateKey.includes('BEGIN PRIVATE KEY')) return false;
+
+  try {
+    let token: string;
+    if (cachedSaToken && Date.now() < cachedSaToken.expiresAt) {
+      token = cachedSaToken.token;
+    } else {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+      const claim = base64UrlEncode(
+        JSON.stringify({
+          iss: saEmail,
+          scope: 'https://www.googleapis.com/auth/spreadsheets.readonly',
+          aud: GOOGLE_TOKEN_URL,
+          iat: nowSec,
+          exp: nowSec + 3600,
+        })
+      );
+      const signer = createSign('RSA-SHA256');
+      signer.update(`${header}.${claim}`);
+      const assertion = `${header}.${claim}.${base64UrlEncode(signer.sign(privateKey))}`;
+      const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+          assertion,
+        }),
+      });
+      const tokenData = (await tokenRes.json().catch(() => ({}))) as {
+        access_token?: string;
+        expires_in?: number;
+      };
+      if (!tokenRes.ok || !tokenData.access_token) return false;
+      const ttlSec = Math.max(300, (tokenData.expires_in || 3600) - 300);
+      cachedSaToken = { token: tokenData.access_token, expiresAt: Date.now() + ttlSec * 1000 };
+      token = tokenData.access_token;
+    }
+
+    const spreadsheetId = (process.env.GOOGLE_SPREADSHEET_ID || DEFAULT_SPREADSHEET_ID).trim();
+    const range = encodeURIComponent("'Subscriptions'!A1:I");
+    const res = await fetch(`${SHEETS_API_BASE}/${spreadsheetId}/values/${range}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => ({}))) as { values?: string[][] };
+    const rows = (data.values || []).slice(1);
+    const nowMs = Date.now();
+    for (const r of rows) {
+      if (normalizeEmail(r[0]) !== email) continue;
+      const plan = String(r[1] ?? '').trim().toUpperCase();
+      const status = String(r[2] ?? '').trim().toUpperCase();
+      const expMs = new Date(String(r[7] ?? '').trim()).getTime();
+      if (plan === 'PRO' && status === 'ACTIVE' && Number.isFinite(expMs) && expMs > nowMs) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function normalizePrefix(raw: unknown): string {
   return String(raw ?? '')
     .trim()
@@ -254,10 +338,13 @@ export default async function handler(req: ReqLike, res: ResLike) {
   }
 
   const isAdmin = getAdminSet().has(actorEmail);
+  const isPro = isAdmin ? true : await isEmailActiveProInSheets(actorEmail);
+  const freeMailboxLimit = getFreeMailboxLimit();
   const workerHeaders: Record<string, string> = {
     'X-Inbox-Key': workerKey,
     'X-Actor-Email': actorEmail,
     'X-Actor-Is-Admin': isAdmin ? '1' : '0',
+    'X-Actor-Can-Private': isAdmin || isPro ? '1' : '0',
     'Content-Type': 'application/json',
   };
 
@@ -275,6 +362,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
       res.status(200).json({
         domain,
         isAdmin,
+        planTier: isPro ? 'PRO' : 'FREE',
+        freeMailboxLimit,
         mailboxes: Array.isArray(payload.mailboxes) ? payload.mailboxes : [],
       });
       return;
@@ -297,7 +386,33 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const address = `${prefix}@${domain}`;
       const note = String(body.note ?? '').trim().slice(0, 120);
       const ownerEmail = isAdmin && body.ownerEmail ? normalizeEmail(body.ownerEmail) : actorEmail;
-      const visibility = isAdmin && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
+      const visibility = (isAdmin || isPro) && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
+
+      // Enforce Free plan mailbox creation cap (still allows opening/favoriting existing addresses)
+      if (!isAdmin && !isPro) {
+        const listRes = await fetch(`${workerBase}/mailboxes`, {
+          method: 'GET',
+          headers: workerHeaders,
+        });
+        if (listRes.ok) {
+          const listData = (await listRes.json().catch(() => ({}))) as {
+            mailboxes?: Array<{ address?: string; ownerEmail?: string }>;
+          };
+          const allMailboxes = Array.isArray(listData.mailboxes) ? listData.mailboxes : [];
+          const alreadyExists = allMailboxes.some((m) => normalizeEmail(m.address) === address);
+          const ownedCount = allMailboxes.filter(
+            (m) => normalizeEmail(m.ownerEmail) === actorEmail
+          ).length;
+          if (!alreadyExists && ownedCount >= freeMailboxLimit) {
+            res.status(402).json({
+              code: 'PLAN_LIMIT',
+              limit: freeMailboxLimit,
+              error: `Free plan allows up to ${freeMailboxLimit} @${domain} addresses. Upgrade to Pro for unlimited & private mailboxes.`,
+            });
+            return;
+          }
+        }
+      }
 
       const upstream = await fetch(`${workerBase}/mailboxes`, {
         method: 'POST',

@@ -13,7 +13,7 @@ import {
   Table2,
   Trash2,
 } from 'lucide-react';
-import { DatabaseSnapshot, RecordStatus, SheetEmailRecord, SheetUser } from '../types';
+import { DatabaseSnapshot, PlanTier, RecordStatus, SheetEmailRecord, SheetUser } from '../types';
 import { escapeCsvCell, formatDateTime } from '../lib/validation';
 import {
   AGE_FILTER_OPTIONS,
@@ -28,6 +28,8 @@ import {
 interface RecordsViewProps {
   snapshot: DatabaseSnapshot;
   currentUser: SheetUser;
+  planTier?: PlanTier;
+  onRequirePro?: (feature: string) => void;
   initialSectorFilter?: string;
   onViewRecord: (record: SheetEmailRecord) => void;
   onArchiveRecord: (record: SheetEmailRecord) => void;
@@ -38,6 +40,8 @@ interface RecordsViewProps {
 export const RecordsView: React.FC<RecordsViewProps> = ({
   snapshot,
   currentUser,
+  planTier,
+  onRequirePro,
   initialSectorFilter = 'ALL',
   onViewRecord,
   onArchiveRecord,
@@ -45,6 +49,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   onDeleteRecords,
 }) => {
   const isAdmin = currentUser.role === 'ADMIN' && Boolean(onDeleteRecords);
+  const canExportCsv = currentUser.role === 'ADMIN' || planTier === 'PRO';
 
   const [search, setSearch] = useState('');
   const [sectorFilter, setSectorFilter] = useState(initialSectorFilter);
@@ -189,6 +194,10 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   };
 
   const handleExportCsv = () => {
+    if (!canExportCsv) {
+      onRequirePro?.('CSV export of Email Records');
+      return;
+    }
     const headers = [
       'Record_ID',
       'Email',
@@ -390,12 +399,12 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             <button
               type="button"
               onClick={handleExportCsv}
-              disabled={filtered.length === 0}
+              disabled={canExportCsv && filtered.length === 0}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
-              title="Export filtered rows to CSV"
+              title={canExportCsv ? 'Export filtered rows to CSV' : 'Pro feature: Upgrade to export CSV'}
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              CSV
+              {canExportCsv ? 'CSV' : 'CSV (Pro)'}
             </button>
           </div>
         </div>
