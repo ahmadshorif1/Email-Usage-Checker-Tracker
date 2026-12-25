@@ -930,15 +930,20 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
+        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-4">
           <img
-            src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
-            alt="Email Usage Checker & Tracker logo"
-            className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white"
+            src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
+            alt="NewMail.store — Email Usage Checker & Tracker logo"
+            className="h-9 w-auto max-w-[60px] shrink-0 rounded object-contain bg-white"
           />
-          <span className="truncate text-sm font-bold tracking-tight text-slate-900">
-            Email Usage Tracker
-          </span>
+          <div className="min-w-0">
+            <span className="block truncate text-sm font-bold leading-tight tracking-tight text-slate-900">
+              NewMail.store
+            </span>
+            <span className="block truncate text-[11px] leading-tight text-slate-500">
+              Email Usage Checker &amp; Tracker
+            </span>
+          </div>
         </div>
 
         <nav aria-label="Primary" className="flex-1 space-y-1 px-3 py-4">
@@ -995,13 +1000,20 @@ export default function App() {
           />
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
             <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
-                  alt="Email Usage Checker & Tracker logo"
-                  className="h-8 w-8 shrink-0 rounded-lg object-contain bg-white"
+                  src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
+                  alt="NewMail.store — Email Usage Checker & Tracker logo"
+                  className="h-9 w-auto max-w-[60px] shrink-0 rounded object-contain bg-white"
                 />
-                <span className="text-sm font-bold text-slate-900">Email Usage Tracker</span>
+                <div className="min-w-0">
+                  <span className="block truncate text-sm font-bold leading-tight text-slate-900">
+                    NewMail.store
+                  </span>
+                  <span className="block truncate text-[11px] leading-tight text-slate-500">
+                    Email Usage Checker &amp; Tracker
+                  </span>
+                </div>
               </div>
               <button
                 type="button"

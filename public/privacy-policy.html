@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Privacy Policy — Email Usage Checker &amp; Tracker</title>
+    <title>Privacy Policy — NewMail.store (Email Usage Checker &amp; Tracker)</title>
     <meta
       name="description"
-      content="Privacy Policy and Google API Limited Use disclosure for Email Usage Checker & Tracker."
+      content="Privacy Policy and Google API Limited Use disclosure for NewMail.store — Email Usage Checker & Tracker."
     />
     <style>
       :root {
@@ -123,7 +123,7 @@
   <body>
     <header>
       <div class="header-inner">
-        <a class="brand" href="/">Email Usage Checker &amp; Tracker</a>
+        <a class="brand" href="/">NewMail.store</a>
         <nav>
           <a href="/">Home</a>
           <a href="/terms-of-service.html">Terms of Service</a>
@@ -133,53 +133,51 @@
 
     <main>
       <h1>Privacy Policy</h1>
-      <p class="updated">Effective Date: December 19, 2026 · Last Updated: December 19, 2026</p>
+      <p class="updated">Effective Date: December 25, 2026 · Last Updated: December 25, 2026</p>
 
       <p>
-        <strong>Email Usage Checker &amp; Tracker</strong> (&ldquo;the Application&rdquo;, operated at
-        <code>https://email-usage-checker-tracker.vercel.app</code>) helps authorized users check whether an email
-        address has already been registered in a specific sector and prevent duplicate registrations using Google Sheets
-        as the sole persistent database.
+        <strong>NewMail.store</strong> (&ldquo;Email Usage Checker &amp; Tracker&rdquo;, operated at
+        <code>https://www.newmail.store</code>) helps teams check whether an email address has already been registered
+        in a specific sector, prevent duplicate registrations, track daily work reports, and receive verification OTPs.
       </p>
 
       <h2>1. Information We Access</h2>
-      <p>When you sign in with Google and grant permission, the Application accesses only the data needed to function:</p>
+      <p>When you sign in with Google, the Application accesses only basic identity information:</p>
       <ul>
         <li>
-          <strong>Basic Google Account Profile:</strong> Your verified Google email address and display name, used to
-          identify you and verify whether you are listed as an active user in your connected spreadsheet&rsquo;s
-          <code>Users</code> worksheet.
+          <strong>Basic Google Account Profile (<code>openid</code>, <code>email</code>, <code>profile</code>):</strong>
+          Your verified Google email address and display name, used solely to authenticate you, identify your activity
+          within the workspace, and enforce role-based access (<code>ADMIN</code> / <code>USER</code>).
         </li>
         <li>
-          <strong>Google Sheets Access (<code>https://www.googleapis.com/auth/spreadsheets</code>):</strong> Used solely
-          to create or connect to your designated <code>Email_Usage_Checker_DB</code> spreadsheet and read or update its
-          five worksheets: <code>Users</code>, <code>Sectors</code>, <code>Email_Records</code>,
-          <code>Activity_Logs</code>, and <code>Settings</code>.
+          <strong>No Google Sheets Permission Requested from Users:</strong> Regular users do not grant access to their
+          Google Drive or Google Sheets during sign-in. Database operations run privately through the administrator&rsquo;s
+          server-side backend.
         </li>
       </ul>
 
       <h2>2. How Data Is Stored &amp; Processed</h2>
       <ul>
         <li>
-          <strong>No External Database:</strong> The Application does not copy, store, sell, or host your email records,
-          sector lists, user lists, or activity logs on any external database or third-party server. All records remain
-          directly inside your own Google Spreadsheet.
+          <strong>Private Central Database:</strong> Workspace records are stored inside the administrator&rsquo;s
+          private Google Sheets database (<code>Email_Usage_Checker_DB</code>) across six worksheets:
+          <code>Users</code>, <code>Sectors</code>, <code>Email_Records</code>, <code>Daily_Stats</code>,
+          <code>Activity_Logs</code>, and <code>Settings</code>.
         </li>
         <li>
-          <strong>In-Memory Tokens Only:</strong> Google OAuth access tokens are held strictly in browser memory during
-          your active session and are never written to <code>localStorage</code>, <code>sessionStorage</code>, or our
-          servers. Signing out immediately clears the token from memory.
+          <strong>Server-Side Credentials:</strong> Service credentials used by the backend to communicate with the
+          central spreadsheet are kept strictly on the server and are never exposed to user browsers.
         </li>
         <li>
-          <strong>Local Preference Only:</strong> Only the non-sensitive Google Spreadsheet ID you select may be stored
-          in your browser&rsquo;s local storage so you can reconnect to the same spreadsheet on future visits.
+          <strong>Verification Inboxes:</strong> Messages received for custom <code>@newmail.store</code> addresses are
+          processed via Cloudflare Email Routing and D1 strictly for OTP viewing and inbox management.
         </li>
       </ul>
 
       <h2>3. Google API Services Limited Use Policy</h2>
       <div class="callout">
-        <strong>Google API Limited Use Disclosure:</strong> Email Usage Checker &amp; Tracker&rsquo;s use and transfer
-        to any other app of information received from Google APIs will adhere to the
+        <strong>Google API Limited Use Disclosure:</strong> NewMail.store&rsquo;s use and transfer to any other app of
+        information received from Google APIs will adhere to the
         <a
           href="https://developers.google.com/terms/api-services-user-data-policy"
           target="_blank"
@@ -190,36 +188,35 @@
       <ul>
         <li>We do <strong>not</strong> sell, rent, or share Google user data with advertisers or data brokers.</li>
         <li>We do <strong>not</strong> use Google user data to train machine learning or AI models.</li>
-        <li>We do <strong>not</strong> read unrelated spreadsheets or files outside the spreadsheet you create or explicitly connect in the Application.</li>
+        <li>We do <strong>not</strong> access users&rsquo; personal Gmail, Google Drive, or Google Sheets files.</li>
       </ul>
 
       <h2>4. Data Sharing &amp; Access Control</h2>
       <p>
-        Data inside the connected Google Spreadsheet is visible only to Google accounts that have been granted permission
-        both in Google Sheets sharing settings and inside the spreadsheet&rsquo;s <code>Users</code> worksheet by an
-        authorized administrator.
+        Direct visibility of the underlying Google Sheet link is disabled for regular users by default and may only be
+        granted explicitly by an authorized administrator. Every API request verifies the caller&rsquo;s signed Google
+        authentication token on the server.
       </p>
 
       <h2>5. Security Safeguards</h2>
       <p>
-        All communication with Google APIs occurs over encrypted HTTPS connections. The Application applies input
-        validation, role checks against the <code>Users</code> worksheet, confirmation dialogs before data modifications,
-        and spreadsheet formula-injection protection on written values and CSV exports.
+        All communication occurs over encrypted HTTPS connections. The Application applies server-side token
+        verification, role-based access controls, confirmation dialogs before modifications, input validation, and
+        spreadsheet formula-injection protection on written values and CSV exports.
       </p>
 
       <h2>6. Data Retention, Deletion &amp; Revoking Access</h2>
       <ul>
         <li>
-          <strong>Revoke App Access:</strong> You can revoke the Application&rsquo;s access to your Google account at
-          any time from
+          <strong>Revoke App Access:</strong> You can revoke NewMail.store&rsquo;s sign-in access to your Google account
+          at any time from
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer"
             >https://myaccount.google.com/permissions</a
           >.
         </li>
         <li>
-          <strong>Delete Your Data:</strong> Because all data resides inside your own Google Drive spreadsheet, you have
-          full control to edit, export, or permanently delete the <code>Email_Usage_Checker_DB</code> spreadsheet at any
-          time.
+          <strong>Account &amp; Record Removal:</strong> Contact the administrator below to deactivate your account or
+          request removal of workspace records associated with your email address.
         </li>
       </ul>
 
@@ -232,13 +229,13 @@
       <h2>8. Contact</h2>
       <p>
         If you have questions about this Privacy Policy or how your data is handled, please contact:<br />
-        <strong>Email Usage Checker &amp; Tracker Administrator</strong><br />
+        <strong>NewMail.store Administrator (Email Usage Checker &amp; Tracker)</strong><br />
         Email: <a href="mailto:ahmadshorif00001@gmail.com">ahmadshorif00001@gmail.com</a>
       </p>
     </main>
 
     <footer>
-      &copy; 2026 Email Usage Checker &amp; Tracker &middot;
+      &copy; 2026 NewMail.store &middot; Email Usage Checker &amp; Tracker &middot;
       <a href="/privacy-policy.html">Privacy Policy</a> &middot;
       <a href="/terms-of-service.html">Terms of Service</a>
     </footer>

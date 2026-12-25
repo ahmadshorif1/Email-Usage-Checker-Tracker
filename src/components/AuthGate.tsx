@@ -32,18 +32,23 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
-              alt="Email Usage Checker & Tracker logo"
-              className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white"
+              src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
+              alt="NewMail.store — Email Usage Checker & Tracker logo"
+              className="h-11 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
-            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              Email Usage Checker &amp; Tracker
-            </span>
+            <div className="min-w-0">
+              <span className="block truncate text-base font-bold leading-tight tracking-tight text-slate-900">
+                NewMail.store
+              </span>
+              <span className="block truncate text-xs leading-tight text-slate-500">
+                Email Usage Checker &amp; Tracker
+              </span>
+            </div>
           </div>
-          <span className="text-xs font-medium text-slate-500 hidden sm:inline">
-            Google Sheets Database Edition
+          <span className="text-xs font-medium text-slate-500 hidden sm:inline whitespace-nowrap">
+            Email Registry &amp; OTP Workspace
           </span>
         </div>
       </header>
@@ -53,7 +58,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
           <div className="flex flex-col justify-center lg:col-span-7">
             <p className="text-sm font-semibold text-blue-700">
-              Email Registry &amp; OTP Workspace
+              Email Usage Checker &amp; Tracker
             </p>
             <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
               Smart Email Management. Track Every Usage. Receive OTPs Instantly.
@@ -153,7 +158,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 Everything Your Team Needs for Clean Email Operations
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Email Usage Checker &amp; Tracker combines duplicate-free email tracking, daily work reporting, and live verification inboxes inside a single fast, role-controlled workspace.
+                NewMail.store &mdash; your Email Usage Checker &amp; Tracker &mdash; combines duplicate-free email tracking, daily work reporting, and live verification inboxes inside a single fast, role-controlled workspace.
               </p>
             </div>
 
@@ -278,8 +283,8 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               {[
                 {
-                  q: 'What is Email Usage Checker & Tracker?',
-                  a: 'It is a centralized team web app to verify whether an email address has already been used for a specific sector, track daily work, prevent duplicates, and read OTP verification emails.',
+                  q: 'What is NewMail.store?',
+                  a: 'NewMail.store (Email Usage Checker & Tracker) is a centralized team web app to verify whether an email address has already been used for a specific sector, track daily work, prevent duplicates, and read OTP verification emails.',
                 },
                 {
                   q: 'Do I need to grant Google Sheets permission to log in?',
@@ -317,7 +322,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
 
       <footer className="border-t border-slate-200 bg-white px-6 py-4">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-xs text-slate-500 sm:flex-row">
-          <span>Email Usage Checker &amp; Tracker</span>
+          <span>NewMail.store &middot; Email Usage Checker &amp; Tracker</span>
           <div className="flex items-center gap-4">
             <a
               href="/privacy-policy.html"
@@ -378,15 +383,20 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
-              alt="Email Usage Checker & Tracker logo"
-              className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white"
+              src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
+              alt="NewMail.store — Email Usage Checker & Tracker logo"
+              className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
-            <span className="text-base font-bold tracking-tight text-slate-900">
-              Email Usage Checker &amp; Tracker
-            </span>
+            <div className="min-w-0">
+              <span className="block truncate text-base font-bold leading-tight tracking-tight text-slate-900">
+                NewMail.store
+              </span>
+              <span className="block truncate text-xs leading-tight text-slate-500">
+                Email Usage Checker &amp; Tracker
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <div className="hidden text-right sm:block">
@@ -510,13 +520,13 @@ export const SessionReconnectScreen: React.FC<SessionReconnectProps> = ({
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8">
         <div className="flex items-center gap-3">
           <img
-            src="/assets/aistudio/Email_Usage_Checker__Tracker-100kb_71ef3743.jpg"
-            alt="Email Usage Checker & Tracker logo"
-            className="h-10 w-10 shrink-0 rounded-lg object-contain bg-white"
+            src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
+            alt="NewMail.store — Email Usage Checker & Tracker logo"
+            className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
           />
           <div>
             <h1 className="text-lg font-bold text-slate-900">Resume your session</h1>
-            <p className="text-xs text-slate-500">Email Usage Checker &amp; Tracker</p>
+            <p className="text-xs text-slate-500">NewMail.store &middot; Email Usage Checker &amp; Tracker</p>
           </div>
         </div>
 
@@ -581,7 +591,7 @@ export const CentralDatabaseErrorScreen: React.FC<CentralDbErrorProps> = ({
         <h1 className="mt-4 text-xl font-bold text-slate-900">
           Cannot access the central database
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">{error}</p>
+        <p className="mt-2 break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-slate-600">{error}</p>
         <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
           <span className="text-slate-500">Signed-in Google account: </span>
           <span className="font-mono font-semibold text-slate-900">{userEmail}</span>
