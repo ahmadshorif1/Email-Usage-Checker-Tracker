@@ -143,7 +143,7 @@ export interface ConfirmationState {
 }
 
 export type PlanTier = 'FREE' | 'PRO';
-export type BillingGateway = 'UDDOKTAPAY' | 'LEMONSQUEEZY' | 'ADMIN';
+export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'ADMIN';
 export type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 
 export interface PaymentItem {
@@ -187,7 +187,7 @@ export interface BillingStatus {
   pricing: BillingPricing;
   gateways: {
     uddoktapay: boolean;
-    lemonsqueezy: boolean;
+    polar: boolean;
   };
   payments: PaymentItem[];
 }

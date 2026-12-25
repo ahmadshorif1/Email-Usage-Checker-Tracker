@@ -19,6 +19,7 @@ import {
   apiCreateCheckout,
   apiGetAdminBillingOverview,
   apiGetBillingStatus,
+  apiVerifyPolar,
   apiVerifyUddoktaPay,
 } from '../lib/billingClient';
 import { formatDateTime } from '../lib/validation';
@@ -38,7 +39,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [startingGateway, setStartingGateway] = useState<'UDDOKTAPAY' | 'LEMONSQUEEZY' | null>(null);
+  const [startingGateway, setStartingGateway] = useState<'UDDOKTAPAY' | 'POLAR' | null>(null);
   const [isVerifyingReturn, setIsVerifyingReturn] = useState(false);
 
   // Admin state
@@ -76,7 +77,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
     loadBilling(false);
   }, [loadBilling]);
 
-  // Handle redirect return from UddoktaPay or Lemon Squeezy
+  // Handle redirect return from UddoktaPay or Polar.sh
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const billingFlag = params.get('billing');
@@ -84,12 +85,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
     const gateway = (params.get('gateway') || '').toLowerCase();
     const invoiceId = params.get('invoice_id') || params.get('invoiceId') || '';
+    const checkoutId = params.get('checkout_id') || params.get('checkoutId') || '';
 
     const cleanUrl = () => {
       params.delete('billing');
       params.delete('gateway');
       params.delete('invoice_id');
       params.delete('invoiceId');
+      params.delete('checkout_id');
+      params.delete('checkoutId');
       const nextSearch = params.toString();
       const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
@@ -120,6 +124,24 @@ export const BillingView: React.FC<BillingViewProps> = ({
             setIsVerifyingReturn(false);
             cleanUrl();
           });
+      } else if (gateway === 'polar' && checkoutId) {
+        setIsVerifyingReturn(true);
+        apiVerifyPolar(checkoutId)
+          .then((res) => {
+            onNotify('success', 'Pro Plan Activated', res.message);
+            return loadBilling(true);
+          })
+          .catch((err) => {
+            onNotify(
+              'error',
+              'Verification Pending',
+              err instanceof Error ? err.message : 'Please refresh in a moment.'
+            );
+          })
+          .finally(() => {
+            setIsVerifyingReturn(false);
+            cleanUrl();
+          });
       } else {
         cleanUrl();
         onNotify(
@@ -132,7 +154,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
     }
   }, [loadBilling, onNotify]);
 
-  const handleStartCheckout = async (gateway: 'UDDOKTAPAY' | 'LEMONSQUEEZY') => {
+  const handleStartCheckout = async (gateway: 'UDDOKTAPAY' | 'POLAR') => {
     setStartingGateway(gateway);
     try {
       const { checkoutUrl } = await apiCreateCheckout(gateway);
@@ -176,7 +198,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const pricing = status?.pricing || { bdt: 299, usd: 5, freeMailboxLimit: 5 };
   const effectivePlan = isAdmin || status?.effectivePlan === 'PRO' ? 'PRO' : 'FREE';
   const uddoktaReady = Boolean(status?.gateways.uddoktapay);
-  const lemonReady = Boolean(status?.gateways.lemonsqueezy);
+  const polarReady = Boolean(status?.gateways.polar);
 
   return (
     <div className="space-y-6">
@@ -353,23 +375,23 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
             <button
               type="button"
-              disabled={!lemonReady || startingGateway !== null}
-              onClick={() => handleStartCheckout('LEMONSQUEEZY')}
+              disabled={!polarReady || startingGateway !== null}
+              onClick={() => handleStartCheckout('POLAR')}
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Globe className="h-4 w-4" />
-              {startingGateway === 'LEMONSQUEEZY'
-                ? 'Opening Checkout...'
-                : `Pay $${pricing.usd} Internationally (Card / PayPal)`}
+              {startingGateway === 'POLAR'
+                ? 'Opening Polar Checkout...'
+                : `Pay $${pricing.usd} Internationally (Card / Apple Pay)`}
             </button>
 
-            {(!uddoktaReady || !lemonReady) && (
+            {(!uddoktaReady || !polarReady) && (
               <p className="pt-1 text-[11px] leading-relaxed text-slate-500">
-                {!uddoktaReady && !lemonReady
-                  ? 'Payment gateways are waiting for Vercel environment variables (UddoktaPay & Lemon Squeezy).'
+                {!uddoktaReady && !polarReady
+                  ? 'Payment gateways are waiting for Vercel environment variables (UddoktaPay & Polar).'
                   : !uddoktaReady
                     ? 'UddoktaPay (bKash/Nagad) keys are not configured yet on Vercel.'
-                    : 'Lemon Squeezy (International USD) keys are not configured yet on Vercel.'}
+                    : 'Polar (International USD) keys are not configured yet on Vercel.'}
               </p>
             )}
           </div>
@@ -381,7 +403,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
         <p className="text-xs leading-relaxed text-slate-600">
           All payments are processed securely by <strong>UddoktaPay</strong> (Bangladesh) or{' '}
-          <strong>Lemon Squeezy</strong> (International). NewMail.store never sees or stores your bKash PIN,
+          <strong>Polar</strong> (International). NewMail.store never sees or stores your bKash PIN,
           Nagad PIN, or credit card details, and every transaction is verified server-side before activating Pro.
         </p>
       </section>

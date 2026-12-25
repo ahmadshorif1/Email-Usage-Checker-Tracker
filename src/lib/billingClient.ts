@@ -75,6 +75,19 @@ export function apiVerifyUddoktaPay(invoiceId: string): Promise<{
   });
 }
 
+export function apiVerifyPolar(checkoutId: string): Promise<{
+  ok: boolean;
+  activated: boolean;
+  alreadyProcessed: boolean;
+  expiresAt: string;
+  message: string;
+}> {
+  return callBillingApi('verify-polar', {
+    method: 'POST',
+    body: { checkoutId },
+  });
+}
+
 export function apiGetAdminBillingOverview(): Promise<AdminBillingOverview> {
   return callBillingApi<AdminBillingOverview>('admin-overview');
 }

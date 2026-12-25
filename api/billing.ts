@@ -1,5 +1,5 @@
 // Vercel Serverless Function — Dual-gateway monetization & subscriptions backend.
-// Supports UddoktaPay (Bangladesh: bKash, Nagad, Rocket, Cards) and Lemon Squeezy (International).
+// Supports UddoktaPay (Bangladesh: bKash, Nagad, Rocket, Cards) and Polar.sh (International).
 // Stores authoritative Subscriptions and Payments tabs in the private Google Sheets database.
 import { createHmac, createPublicKey, createSign, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -14,13 +14,15 @@ const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FIREBASE_JWK_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const LEMONSQUEEZY_API_BASE = 'https://api.lemonsqueezy.com/v1';
+const POLAR_PROD_API_BASE = 'https://api.polar.sh/v1';
+const POLAR_SANDBOX_API_BASE = 'https://sandbox-api.polar.sh/v1';
 
 const DEFAULT_PROJECT_ID = 'email-usage-checker---tracker';
 const DEFAULT_SPREADSHEET_ID = '1D0k9QmJIEthteXby0loXJgkJFWSBxCD2ViCoo227mAU';
 const DEFAULT_APP_URL = 'https://www.newmail.store';
 const PRO_DURATION_DAYS = 30;
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB cap
+const WEBHOOK_TOLERANCE_SECONDS = 300; // 5 minute replay window
 
 const TAB_USERS = 'Users';
 const TAB_SUBSCRIPTIONS = 'Subscriptions';
@@ -71,7 +73,7 @@ interface JwkKey {
 }
 
 type PlanTier = 'FREE' | 'PRO';
-type BillingGateway = 'UDDOKTAPAY' | 'LEMONSQUEEZY' | 'ADMIN';
+type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'ADMIN';
 type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 
 interface SubscriptionRow {
@@ -224,18 +226,61 @@ function getUddoktaPayConfig(): { apiKey: string; baseUrl: string } | null {
   return { apiKey, baseUrl };
 }
 
-function getLemonSqueezyConfig(): {
-  apiKey: string;
-  storeId: string;
-  variantId: string;
+function getPolarConfig(): {
+  accessToken: string;
+  productId: string;
   webhookSecret: string;
+  apiBase: string;
 } | null {
-  const apiKey = (process.env.LEMONSQUEEZY_API_KEY || '').trim();
-  const storeId = (process.env.LEMONSQUEEZY_STORE_ID || '').trim();
-  const variantId = (process.env.LEMONSQUEEZY_VARIANT_ID || '').trim();
-  const webhookSecret = (process.env.LEMONSQUEEZY_WEBHOOK_SECRET || '').trim();
-  if (!apiKey || !storeId || !variantId || !webhookSecret) return null;
-  return { apiKey, storeId, variantId, webhookSecret };
+  const accessToken = (process.env.POLAR_ACCESS_TOKEN || '').trim();
+  const productId = (process.env.POLAR_PRODUCT_ID || '').trim();
+  const webhookSecret = (process.env.POLAR_WEBHOOK_SECRET || '').trim();
+  const env = (process.env.POLAR_ENVIRONMENT || 'production').trim().toLowerCase();
+  const apiBase = env === 'sandbox' ? POLAR_SANDBOX_API_BASE : POLAR_PROD_API_BASE;
+  if (!accessToken || !productId || !webhookSecret) return null;
+  return { accessToken, productId, webhookSecret, apiBase };
+}
+
+function verifyPolarWebhookSignature(
+  rawBody: Buffer,
+  headers: Record<string, string | string[] | undefined> | undefined,
+  secret: string
+): boolean {
+  const msgId = getParam(headers?.['webhook-id']).trim();
+  const timestamp = getParam(headers?.['webhook-timestamp']).trim();
+  const signatureHeader = getParam(headers?.['webhook-signature']).trim();
+  if (!msgId || !timestamp || !signatureHeader) return false;
+
+  const eventTime = Number.parseInt(timestamp, 10);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(eventTime) || Math.abs(nowSec - eventTime) > WEBHOOK_TOLERANCE_SECONDS) {
+    return false;
+  }
+
+  try {
+    // Polar Standard Webhooks secrets are prefixed with whsec_ (base64 encoded key bytes);
+    // fall back to UTF-8 bytes for legacy polar_whs_ secrets.
+    const keyBuffer = secret.startsWith('whsec_')
+      ? Buffer.from(secret.slice(6), 'base64')
+      : Buffer.from(secret, 'utf8');
+
+    const signedContent = `${msgId}.${timestamp}.${rawBody.toString('utf8')}`;
+    const expected = createHmac('sha256', keyBuffer).update(signedContent).digest('base64');
+
+    const parts = signatureHeader.split(/\s+/);
+    for (const part of parts) {
+      const commaIdx = part.indexOf(',');
+      if (commaIdx <= 0) continue;
+      const version = part.slice(0, commaIdx);
+      const sigHash = part.slice(commaIdx + 1);
+      if (version === 'v1' && sigHash && safeEqual(sigHash, expected)) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 async function readRawBody(req: ReqLike): Promise<Buffer> {
@@ -502,7 +547,7 @@ function parseSubscriptions(rows: string[][]): SubscriptionRow[] {
           ? statusRaw
           : 'FREE';
       const gateway: BillingGateway | '' =
-        gatewayRaw === 'UDDOKTAPAY' || gatewayRaw === 'LEMONSQUEEZY' || gatewayRaw === 'ADMIN'
+        gatewayRaw === 'UDDOKTAPAY' || gatewayRaw === 'POLAR' || gatewayRaw === 'ADMIN'
           ? gatewayRaw
           : '';
       return {
@@ -527,7 +572,7 @@ function parsePayments(rows: string[][]): PaymentRow[] {
     .map((r, i) => {
       const gatewayRaw = String(r[2] ?? 'UDDOKTAPAY').trim().toUpperCase();
       const gateway: BillingGateway =
-        gatewayRaw === 'LEMONSQUEEZY' || gatewayRaw === 'ADMIN' ? gatewayRaw : 'UDDOKTAPAY';
+        gatewayRaw === 'POLAR' || gatewayRaw === 'ADMIN' ? gatewayRaw : 'UDDOKTAPAY';
       return {
         rowIndex: i + 2,
         paymentId: String(r[0] ?? '').trim(),
@@ -772,8 +817,9 @@ const ALLOWED_ACTIONS = new Set([
   'status',
   'create-checkout',
   'verify-uddoktapay',
+  'verify-polar',
   'webhook-uddoktapay',
-  'webhook-lemonsqueezy',
+  'webhook-polar',
   'admin-overview',
   'admin-set-plan',
 ]);
@@ -865,122 +911,132 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
   }
 
-  // ---- WEBHOOK 2: Lemon Squeezy (server-to-server, HMAC-SHA256 raw body check) ----
-  if (action === 'webhook-lemonsqueezy') {
+  // ---- WEBHOOK 2: Polar.sh (Standard Webhooks HMAC-SHA256 raw body verification) ----
+  if (action === 'webhook-polar') {
     if (req.method !== 'POST') {
       res.status(405).json({ error: 'Method not allowed.' });
       return;
     }
-    const cfg = getLemonSqueezyConfig();
+    const cfg = getPolarConfig();
     if (!cfg) {
-      res.status(503).json({ error: 'Lemon Squeezy webhook is not configured.' });
+      res.status(503).json({ error: 'Polar webhook is not configured.' });
       return;
     }
-    const signature = getParam(req.headers?.['x-signature']).trim();
-    if (!signature) {
-      res.status(401).json({ error: 'Missing webhook signature.' });
-      return;
-    }
-    const digest = createHmac('sha256', cfg.webhookSecret).update(rawBody).digest('hex');
-    if (!safeEqual(digest, signature)) {
-      res.status(401).json({ error: 'Invalid webhook signature.' });
+    const isValidSig = verifyPolarWebhookSignature(rawBody, req.headers, cfg.webhookSecret);
+    if (!isValidSig) {
+      res.status(403).json({ error: 'Invalid Polar webhook signature.' });
       return;
     }
     try {
-      const payload = parseJsonObject(rawBody);
-      const meta =
-        payload.meta && typeof payload.meta === 'object'
-          ? (payload.meta as Record<string, unknown>)
-          : {};
-      const customData =
-        meta.custom_data && typeof meta.custom_data === 'object'
-          ? (meta.custom_data as Record<string, unknown>)
-          : {};
+      const event = parseJsonObject(rawBody);
+      const eventType = String(event.type || '').trim().toLowerCase();
       const dataObj =
-        payload.data && typeof payload.data === 'object'
-          ? (payload.data as Record<string, unknown>)
+        event.data && typeof event.data === 'object'
+          ? (event.data as Record<string, unknown>)
           : {};
-      const attrs =
-        dataObj.attributes && typeof dataObj.attributes === 'object'
-          ? (dataObj.attributes as Record<string, unknown>)
+      const customer =
+        dataObj.customer && typeof dataObj.customer === 'object'
+          ? (dataObj.customer as Record<string, unknown>)
+          : {};
+      const metadata =
+        dataObj.metadata && typeof dataObj.metadata === 'object'
+          ? (dataObj.metadata as Record<string, unknown>)
+          : {};
+      const customerMeta =
+        customer.metadata && typeof customer.metadata === 'object'
+          ? (customer.metadata as Record<string, unknown>)
           : {};
 
-      const eventName = String(meta.event_name || '').trim().toLowerCase();
-      const eventEmail = normalizeEmail(customData.user_email || attrs.user_email || '');
-      const refId = String(dataObj.id || attrs.order_number || attrs.first_order_item || '').trim();
-      const currency = String(attrs.currency || 'USD').trim().toUpperCase();
-      const totalCents = Number(attrs.total ?? attrs.subtotal ?? pricing.usd * 100) || pricing.usd * 100;
-      const amount = Math.round((totalCents / 100) * 100) / 100;
-
+      const eventEmail = normalizeEmail(
+        metadata.user_email || customerMeta.user_email || customer.email || dataObj.customer_email || ''
+      );
       if (!isValidEmail(eventEmail)) {
-        res.status(200).json({ ok: true, ignored: 'No valid email in webhook event.' });
+        res.status(200).json({ ok: true, ignored: 'No valid email in Polar event.' });
         return;
       }
 
       const saToken = await getServiceAccountAccessToken();
       await ensureBillingTabs(spreadsheetId, saToken);
 
+      const refId = String(dataObj.id || '').trim();
+      const currency = String(dataObj.currency || 'USD').trim().toUpperCase();
+      const amountCents = Number(dataObj.total_amount ?? dataObj.amount ?? pricing.usd * 100);
+      const amount = Number.isFinite(amountCents)
+        ? Math.round((amountCents / 100) * 100) / 100
+        : pricing.usd;
+      const periodEnd = String(dataObj.current_period_end || '').trim();
+
       if (
-        eventName === 'order_created' ||
-        eventName === 'subscription_created' ||
-        eventName === 'subscription_payment_success'
+        eventType === 'order.paid' ||
+        eventType === 'subscription.active' ||
+        eventType === 'subscription.created'
       ) {
-        const lsStatus = String(attrs.status || '').trim().toLowerCase();
-        if (eventName === 'order_created' && lsStatus && lsStatus !== 'paid') {
-          res.status(200).json({ ok: true, ignored: `Order status ${lsStatus}` });
+        const lsStatus = String(dataObj.status || '').trim().toLowerCase();
+        if (eventType === 'subscription.created' && lsStatus && lsStatus !== 'active' && lsStatus !== 'trialing') {
+          res.status(200).json({ ok: true, ignored: `Subscription status ${lsStatus}` });
           return;
         }
-        const renewsAt = String(attrs.renews_at || '').trim();
-        const invoiceKey = refId ? `${eventName}:${refId}` : `${eventName}:${Date.now()}`;
+        const invoiceKey = refId ? `${eventType}:${refId}` : `${eventType}:${Date.now()}`;
         const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
           email: eventEmail,
-          gateway: 'LEMONSQUEEZY',
+          gateway: 'POLAR',
           invoiceId: invoiceKey,
-          amount,
+          amount: amount > 0 ? amount : pricing.usd,
           currency,
           days: PRO_DURATION_DAYS,
-          customExpiresAt: renewsAt || undefined,
+          customExpiresAt: periodEnd || undefined,
         });
         res.status(200).json({ ok: true, ...result });
         return;
       }
 
       if (
-        eventName === 'subscription_updated' ||
-        eventName === 'subscription_cancelled' ||
-        eventName === 'subscription_expired'
+        eventType === 'subscription.updated' ||
+        eventType === 'subscription.canceled' ||
+        eventType === 'subscription.revoked'
       ) {
         const subs = await readSubscriptions(spreadsheetId, saToken);
         const existingSub = subs.find((s) => s.email === eventEmail);
-        const lsStatus = String(attrs.status || '').trim().toLowerCase();
-        const endsAt = String(attrs.ends_at || attrs.renews_at || existingSub?.expiresAt || '').trim();
+        const statusRaw = String(dataObj.status || '').trim().toLowerCase();
+        const cancelAtEnd = Boolean(dataObj.cancel_at_period_end);
+
         let nextState: SubscriptionState = existingSub?.status || 'FREE';
-        if (eventName === 'subscription_expired' || lsStatus === 'expired' || lsStatus === 'unpaid') {
+        if (
+          eventType === 'subscription.revoked' ||
+          statusRaw === 'revoked' ||
+          statusRaw === 'unpaid' ||
+          statusRaw === 'incomplete_expired'
+        ) {
           nextState = 'EXPIRED';
-        } else if (eventName === 'subscription_cancelled' || lsStatus === 'cancelled') {
+        } else if (
+          eventType === 'subscription.canceled' ||
+          statusRaw === 'canceled' ||
+          cancelAtEnd
+        ) {
           nextState = 'CANCELLED';
-        } else if (lsStatus === 'active' || lsStatus === 'on_trial') {
+        } else if (statusRaw === 'active' || statusRaw === 'trialing') {
           nextState = 'ACTIVE';
         }
+
         await upsertSubscription(spreadsheetId, saToken, existingSub, {
           email: eventEmail,
           plan: nextState === 'EXPIRED' ? 'FREE' : 'PRO',
           status: nextState,
-          gateway: 'LEMONSQUEEZY',
+          gateway: 'POLAR',
           paymentRef: refId || existingSub?.paymentRef || '',
           amount: existingSub?.amount || pricing.usd,
           currency: existingSub?.currency || currency,
-          expiresAt: endsAt,
+          expiresAt: periodEnd || existingSub?.expiresAt || '',
           updatedAt: new Date().toISOString(),
         });
         res.status(200).json({ ok: true, status: nextState });
         return;
       }
 
-      res.status(200).json({ ok: true, ignored: eventName });
+      res.status(200).json({ ok: true, ignored: eventType });
       return;
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Webhook error.' });
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Polar webhook error.' });
       return;
     }
   }
@@ -1004,7 +1060,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
 
   const body = parseJsonObject(rawBody);
   const uddoktaCfg = getUddoktaPayConfig();
-  const lemonCfg = getLemonSqueezyConfig();
+  const polarCfg = getPolarConfig();
 
   try {
     const saToken = await getServiceAccountAccessToken();
@@ -1043,7 +1099,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
         pricing,
         gateways: {
           uddoktapay: Boolean(uddoktaCfg),
-          lemonsqueezy: Boolean(lemonCfg),
+          polar: Boolean(polarCfg),
         },
         payments: myPayments,
       });
@@ -1099,60 +1155,51 @@ export default async function handler(req: ReqLike, res: ResLike) {
         return;
       }
 
-      if (gateway === 'LEMONSQUEEZY') {
-        if (!lemonCfg) {
+      if (gateway === 'POLAR') {
+        if (!polarCfg) {
           res.status(503).json({
             code: 'NOT_CONFIGURED',
             error:
-              'Lemon Squeezy is not configured yet. Add LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, LEMONSQUEEZY_VARIANT_ID, and LEMONSQUEEZY_WEBHOOK_SECRET in Vercel.',
+              'Polar is not configured yet. Add POLAR_ACCESS_TOKEN, POLAR_PRODUCT_ID, and POLAR_WEBHOOK_SECRET in Vercel.',
           });
           return;
         }
-        const lsRes = await fetch(`${LEMONSQUEEZY_API_BASE}/checkouts`, {
+        const polarRes = await fetch(`${polarCfg.apiBase}/checkouts/`, {
           method: 'POST',
           headers: {
-            Accept: 'application/vnd.api+json',
-            'Content-Type': 'application/vnd.api+json',
-            Authorization: `Bearer ${lemonCfg.apiKey}`,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${polarCfg.accessToken}`,
           },
           body: JSON.stringify({
-            data: {
-              type: 'checkouts',
-              attributes: {
-                checkout_data: {
-                  email: identity.email,
-                  name: identity.name,
-                  custom: {
-                    user_email: identity.email,
-                    plan: 'PRO',
-                  },
-                },
-                product_options: {
-                  redirect_url: `${origin}/?billing=success&gateway=lemonsqueezy`,
-                },
-              },
-              relationships: {
-                store: { data: { type: 'stores', id: lemonCfg.storeId } },
-                variant: { data: { type: 'variants', id: lemonCfg.variantId } },
-              },
+            products: [polarCfg.productId],
+            success_url: `${origin}/?billing=success&gateway=polar&checkout_id={CHECKOUT_ID}`,
+            customer_email: identity.email,
+            metadata: {
+              user_email: identity.email,
+              plan: 'PRO',
             },
           }),
         });
-        const payload = (await lsRes.json().catch(() => ({}))) as {
-          data?: { attributes?: { url?: string } };
-          errors?: Array<{ detail?: string }>;
+        const payload = (await polarRes.json().catch(() => ({}))) as {
+          url?: string;
+          detail?: string | Array<{ msg?: string }>;
         };
-        const checkoutUrl = getSafeHttpsUrl(payload?.data?.attributes?.url);
-        if (!lsRes.ok || !checkoutUrl) {
-          const detail = payload?.errors?.[0]?.detail || 'Unable to start Lemon Squeezy checkout.';
+        const checkoutUrl = getSafeHttpsUrl(payload?.url);
+        if (!polarRes.ok || !checkoutUrl) {
+          const detail = Array.isArray(payload?.detail)
+            ? payload.detail.map((d) => d.msg).filter(Boolean).join(', ')
+            : typeof payload?.detail === 'string'
+              ? payload.detail
+              : 'Unable to start Polar checkout session.';
           res.status(502).json({ error: detail });
           return;
         }
-        res.status(200).json({ checkoutUrl, gateway: 'LEMONSQUEEZY' });
+        res.status(200).json({ checkoutUrl, gateway: 'POLAR' });
         return;
       }
 
-      res.status(400).json({ error: 'Select a valid payment gateway (UDDOKTAPAY or LEMONSQUEEZY).' });
+      res.status(400).json({ error: 'Select a valid payment gateway (UDDOKTAPAY or POLAR).' });
       return;
     }
 
@@ -1199,6 +1246,71 @@ export default async function handler(req: ReqLike, res: ResLike) {
         message: result.alreadyProcessed
           ? 'This payment was already applied to your Pro plan.'
           : 'Payment verified! Your Pro plan is now active.',
+      });
+      return;
+    }
+
+    if (action === 'verify-polar') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      if (!polarCfg) {
+        res.status(503).json({ code: 'NOT_CONFIGURED', error: 'Polar is not configured yet.' });
+        return;
+      }
+      const checkoutId = String(body.checkoutId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{8,128}$/.test(checkoutId)) {
+        res.status(400).json({ error: 'Valid checkoutId is required.' });
+        return;
+      }
+      const verifyRes = await fetch(`${polarCfg.apiBase}/checkouts/${encodeURIComponent(checkoutId)}`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${polarCfg.accessToken}`,
+        },
+      });
+      const checkout = (await verifyRes.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!verifyRes.ok) {
+        res.status(502).json({ error: 'Could not verify checkout with Polar.' });
+        return;
+      }
+      const statusStr = String(checkout.status || '').trim().toLowerCase();
+      if (statusStr !== 'succeeded' && statusStr !== 'confirmed') {
+        res.status(400).json({
+          error: `Polar checkout is currently ${statusStr || 'pending'}. Please wait a moment and refresh.`,
+        });
+        return;
+      }
+      const meta =
+        checkout.metadata && typeof checkout.metadata === 'object'
+          ? (checkout.metadata as Record<string, unknown>)
+          : {};
+      const checkoutEmail = normalizeEmail(meta.user_email || checkout.customer_email || '');
+      if (checkoutEmail && checkoutEmail !== identity.email && !isAdmin) {
+        res.status(403).json({ error: 'This checkout belongs to a different account.' });
+        return;
+      }
+      const totalCents = Number(checkout.total_amount ?? checkout.amount ?? pricing.usd * 100);
+      const amount = Number.isFinite(totalCents) && totalCents > 0
+        ? Math.round((totalCents / 100) * 100) / 100
+        : pricing.usd;
+      const currency = String(checkout.currency || 'USD').trim().toUpperCase();
+      const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
+        email: checkoutEmail || identity.email,
+        gateway: 'POLAR',
+        invoiceId: `checkout:${checkoutId}`,
+        amount,
+        currency,
+        days: PRO_DURATION_DAYS,
+      });
+      res.status(200).json({
+        ok: true,
+        ...result,
+        message: result.alreadyProcessed
+          ? 'This payment was already applied to your Pro plan.'
+          : 'Polar payment verified! Your Pro plan is now active.',
       });
       return;
     }

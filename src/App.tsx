@@ -101,7 +101,7 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   },
   billing: {
     title: 'Billing & Pro Plan',
-    subtitle: 'Upgrade with bKash/Nagad (UddoktaPay) or international cards (Lemon Squeezy) to unlock Pro features.',
+    subtitle: 'Upgrade with bKash/Nagad (UddoktaPay) or international cards (Polar) to unlock Pro features.',
   },
   sectors: {
     title: 'Sector Management',
