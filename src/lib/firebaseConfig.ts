@@ -1,6 +1,13 @@
+const isLiveCustomDomain =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'www.newmail.store' ||
+    window.location.hostname === 'newmail.store');
+
 export const firebaseConfig = {
   apiKey: 'AIzaSyCX-b3GsvJxzK6oXx8PjYPVon5uVYxsPPE',
-  authDomain: 'email-usage-checker---tracker.firebaseapp.com',
+  authDomain: isLiveCustomDomain
+    ? 'www.newmail.store'
+    : 'email-usage-checker---tracker.firebaseapp.com',
   projectId: 'email-usage-checker---tracker',
   storageBucket: 'email-usage-checker---tracker.firebasestorage.app',
   messagingSenderId: '626082888721',
