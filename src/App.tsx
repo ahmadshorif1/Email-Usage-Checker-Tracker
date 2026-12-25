@@ -7,6 +7,8 @@ import {
   Database,
   ExternalLink,
   FolderKanban,
+  Globe,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -68,6 +70,8 @@ import { UsersView } from './components/UsersView';
 import { ActivityView } from './components/ActivityView';
 import { DailyWorkView } from './components/DailyWorkView';
 import { TempMailView } from './components/TempMailView';
+import { CustomDomainInbox } from './components/CustomDomainInbox';
+import { CustomDomainAdminView } from './components/CustomDomainAdminView';
 import { BillingView } from './components/BillingView';
 import { SettingsView } from './components/SettingsView';
 import { RecordDetailModal } from './components/RecordDetailModal';
@@ -76,7 +80,7 @@ import { ToastMessage, ToastStack } from './components/Toast';
 import { apiGetBillingStatus } from './lib/billingClient';
 
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
-const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'tempmail', 'billing', 'sectors', 'users', 'activity', 'settings'];
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'domaininbox', 'tempmail', 'customdomain', 'billing', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
@@ -95,9 +99,18 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
     title: 'Daily Work Report',
     subtitle: 'Track each worker’s daily new registrations, duplicate counts, and totals.',
   },
+  domaininbox: {
+    title: '@newmail.store Inbox',
+    subtitle: 'Create @newmail.store addresses, open your assigned mailboxes, and receive OTP codes.',
+  },
   tempmail: {
-    title: 'Temp Mail & OTP Inbox',
-    subtitle: 'Create @newmail.store addresses, reuse saved team emails, or use instant free disposable mail.',
+    title: 'Temp Mail',
+    subtitle: 'Generate instant free disposable email addresses (Guerrilla Mail) for quick OTP verification.',
+  },
+  customdomain: {
+    title: 'Custom Domain (1,000+)',
+    subtitle: 'Add and assign @newmail.store addresses to Gmail accounts and manage Cloudflare Worker settings.',
+    adminOnly: true,
   },
   billing: {
     title: 'Billing & Pro Plan',
@@ -866,7 +879,9 @@ export default function App() {
       { id: 'checker', label: 'Email Checker', icon: SearchCheck },
       { id: 'records', label: 'Email Records', icon: Database },
       { id: 'daily', label: 'Daily Work', icon: ClipboardList },
+      { id: 'domaininbox', label: '@newmail.store Inbox', icon: Inbox },
       { id: 'tempmail', label: 'Temp Mail', icon: Mail },
+      { id: 'customdomain', label: 'Custom Domain', icon: Globe, adminOnly: true },
       { id: 'billing', label: 'Billing & Pro', icon: CreditCard },
       { id: 'sectors', label: 'Sector Management', icon: FolderKanban, adminOnly: true },
       { id: 'users', label: 'User Management', icon: Users, adminOnly: true },
@@ -1209,13 +1224,21 @@ export default function App() {
             />
           )}
 
-          {activePage === 'tempmail' && (
-            <TempMailView
+          {activePage === 'domaininbox' && (
+            <CustomDomainInbox
               currentUser={currentUser}
               planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
               onNavigateBilling={() => setActivePage('billing')}
               onNotify={pushToast}
             />
+          )}
+
+          {activePage === 'tempmail' && (
+            <TempMailView onNotify={pushToast} />
+          )}
+
+          {activePage === 'customdomain' && currentUser.role === 'ADMIN' && (
+            <CustomDomainAdminView users={snapshot.users} onNotify={pushToast} />
           )}
 
           {activePage === 'billing' && (
@@ -1261,7 +1284,6 @@ export default function App() {
               onSaveSetting={handleSaveSetting}
               onUpdateSheetViewers={handleUpdateSheetViewers}
               onSwitchSpreadsheet={handleSwitchSpreadsheet}
-              onNotify={pushToast}
               onRepairSchema={async () => {
                 if (!firebaseUser.email) return;
                 try {

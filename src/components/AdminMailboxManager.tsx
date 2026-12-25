@@ -22,7 +22,7 @@ import {
   listCustomMailboxes,
   updateCustomMailboxAdmin,
 } from '../lib/tempMail';
-import { normalizeEmail } from '../lib/validation';
+import { normalizeEmail, validateEmail } from '../lib/validation';
 
 interface AdminMailboxManagerProps {
   users: SheetUser[];
@@ -93,13 +93,21 @@ export const AdminMailboxManager: React.FC<AdminMailboxManagerProps> = ({ users,
       onNotify?.('error', 'Address required', 'Enter an email name before @' + domain);
       return;
     }
+    const trimmedOwner = ownerEmail.trim();
+    if (trimmedOwner) {
+      const check = validateEmail(trimmedOwner);
+      if (!check.valid) {
+        onNotify?.('error', 'Invalid Gmail address', check.error || 'Enter a valid email address.');
+        return;
+      }
+    }
     setIsAssigning(true);
     try {
       const idToken = await getFirebaseIdToken();
       if (!idToken) throw new Error('Sign in required.');
       const res = await createOrAssignCustomMailbox(idToken, {
         prefix: prefix.trim(),
-        ownerEmail: ownerEmail ? normalizeEmail(ownerEmail) : undefined,
+        ownerEmail: trimmedOwner ? normalizeEmail(trimmedOwner) : undefined,
         visibility,
         note: note.trim(),
       });
@@ -223,18 +231,22 @@ export const AdminMailboxManager: React.FC<AdminMailboxManagerProps> = ({ users,
                 </span>
               </div>
               <div className="md:col-span-3">
-                <select
-                  aria-label="Assign to user"
+                <input
+                  type="email"
+                  list="custom-domain-user-emails"
+                  aria-label="Assign to Gmail address"
                   value={ownerEmail}
                   onChange={(e) => setOwnerEmail(e.target.value)}
+                  placeholder="customer@gmail.com"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                >
+                />
+                <datalist id="custom-domain-user-emails">
                   {users.map((u) => (
                     <option key={u.userId} value={u.googleEmail}>
                       {u.displayName || u.googleEmail} ({u.role})
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
               <div className="md:col-span-2">
                 <select

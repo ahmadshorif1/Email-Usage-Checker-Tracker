@@ -20,25 +20,16 @@ import {
   fetchTempMailMessages,
 } from '../lib/tempMail';
 import { formatDateTime } from '../lib/validation';
-import { PlanTier, SheetUser } from '../types';
-import { CustomDomainInbox } from './CustomDomainInbox';
 
 const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account_v2';
 
 interface TempMailViewProps {
-  currentUser: SheetUser;
-  planTier?: PlanTier;
-  onNavigateBilling?: () => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void;
 }
 
 export const TempMailView: React.FC<TempMailViewProps> = ({
-  currentUser,
-  planTier,
-  onNavigateBilling,
   onNotify,
 }) => {
-  const [mode, setMode] = useState<'custom' | 'free'>('custom');
   const [domains, setDomains] = useState<string[]>([]);
   const [selectedDomain, setSelectedDomain] = useState('');
   const [customPrefix, setCustomPrefix] = useState('');
@@ -188,35 +179,6 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
-        {[
-          { id: 'custom', label: '@newmail.store Inbox' },
-          { id: 'free', label: 'Free Temp Mail' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setMode(tab.id as 'custom' | 'free')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-              mode === tab.id
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {mode === 'custom' ? (
-        <CustomDomainInbox
-          currentUser={currentUser}
-          planTier={planTier}
-          onNavigateBilling={onNavigateBilling}
-          onNotify={onNotify}
-        />
-      ) : (
-        <>
       {/* Generator Card */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -458,8 +420,6 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
             )}
           </div>
         </section>
-      )}
-        </>
       )}
     </div>
   );

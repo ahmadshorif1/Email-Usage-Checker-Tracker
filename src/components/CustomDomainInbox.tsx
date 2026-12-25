@@ -296,7 +296,7 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
         </h2>
         <p className="text-xs leading-relaxed text-amber-900">{notConfiguredMsg}</p>
         <p className="text-xs text-amber-800">
-          In the meantime, you can use the <strong>Free Temp Mail</strong> tab above. Administrators can finish connecting the server settings inside <strong>Settings → Custom Domain (1,000+)</strong>.
+          In the meantime, you can use <strong>Temp Mail</strong> from the sidebar. Administrators can finish connecting the server settings inside <strong>Custom Domain</strong> in the sidebar.
         </p>
       </section>
     );
