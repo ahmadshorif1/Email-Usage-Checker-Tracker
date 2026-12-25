@@ -1117,86 +1117,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return;
     }
 
-    if (action === 'request-sheet-access') {
-      const settings = await readSettings(spreadsheetId, saToken);
-      const allowedSet = getEmailListSet(settings.find((s) => s.key === 'SHEET_VIEWER_EMAILS')?.value);
-      if (isAdmin || allowedSet.has(caller.googleEmail)) {
-        res.status(200).json({ success: true, status: 'OK', message: 'You already have Sheet access.' });
-        return;
-      }
-      const pendingSet = getEmailListSet(settings.find((s) => s.key === 'SHEET_REQUEST_EMAILS')?.value);
-      pendingSet.add(caller.googleEmail);
-      await upsertSetting(
-        spreadsheetId,
-        saToken,
-        'SHEET_REQUEST_EMAILS',
-        Array.from(pendingSet).join(','),
-        'Comma-separated USER emails requesting direct Google Sheet link access.'
-      );
-      await recordLog(spreadsheetId, saToken, {
-        action: 'SETTINGS_UPDATE',
-        result: 'SHEET_REQUESTED',
-        userEmail: caller.googleEmail,
-        details: `${caller.googleEmail} requested Google Sheet link access.`,
-      });
-      res.status(200).json({
-        success: true,
-        status: 'OK',
-        message: 'Sheet access request sent to the administrator.',
-      });
-      return;
-    }
-
     // All actions below require ADMIN role
     if (!isAdmin) {
       res.status(403).json({
         success: false,
         status: 'UNAUTHORIZED',
         message: 'Administrator permission is required for this action.',
-      });
-      return;
-    }
-
-    if (action === 'resolve-sheet-access') {
-      const targetEmail = normalizeEmail(body.targetEmail);
-      const decision = String(body.decision ?? '').toUpperCase();
-      if (!isValidEmail(targetEmail) || (decision !== 'ACCEPT' && decision !== 'REJECT')) {
-        res.status(400).json({ success: false, status: 'ERROR', message: 'Valid target email and decision are required.' });
-        return;
-      }
-      const settings = await readSettings(spreadsheetId, saToken);
-      const pendingSet = getEmailListSet(settings.find((s) => s.key === 'SHEET_REQUEST_EMAILS')?.value);
-      const allowedSet = getEmailListSet(settings.find((s) => s.key === 'SHEET_VIEWER_EMAILS')?.value);
-      pendingSet.delete(targetEmail);
-      if (decision === 'ACCEPT') allowedSet.add(targetEmail);
-      await upsertSetting(
-        spreadsheetId,
-        saToken,
-        'SHEET_REQUEST_EMAILS',
-        Array.from(pendingSet).join(','),
-        'Comma-separated USER emails requesting direct Google Sheet link access.'
-      );
-      await upsertSetting(
-        spreadsheetId,
-        saToken,
-        'SHEET_VIEWER_EMAILS',
-        Array.from(allowedSet).join(','),
-        'Comma-separated USER emails allowed to see the Google Sheet link button.'
-      );
-      await recordLog(spreadsheetId, saToken, {
-        action: 'SETTINGS_UPDATE',
-        email: targetEmail,
-        result: decision === 'ACCEPT' ? 'SHEET_APPROVED' : 'SHEET_REJECTED',
-        userEmail: caller.googleEmail,
-        details: `Admin ${decision.toLowerCase()}ed Sheet button request for ${targetEmail}.`,
-      });
-      res.status(200).json({
-        success: true,
-        status: 'OK',
-        message:
-          decision === 'ACCEPT'
-            ? `Approved Sheet button access for ${targetEmail}.`
-            : `Rejected Sheet access request from ${targetEmail}.`,
       });
       return;
     }

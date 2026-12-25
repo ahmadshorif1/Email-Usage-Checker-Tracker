@@ -8,10 +8,11 @@ import {
   FileSpreadsheet,
   Inbox,
   Link2,
+  Lock,
   LogOut,
+  Mail,
   ShieldAlert,
   ShieldCheck,
-  Users,
 } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { extractSpreadsheetId } from '../lib/validation';
@@ -52,13 +53,13 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
           <div className="flex flex-col justify-center lg:col-span-7">
             <p className="text-sm font-semibold text-blue-700">
-              Centralized Email Registry
+              Email Registry &amp; OTP Workspace
             </p>
             <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
-              Smart Email Management. Track Every Usage. Prevent Duplicates.
+              Smart Email Management. Track Every Usage. Receive OTPs Instantly.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
-              Connect your Google account to verify whether an email address is already registered in a specific sector. Powered directly by a shared Google Sheets database—same email allowed across different sectors, blocked twice in the same sector.
+              Sign in with one click using Google—no Sheets permission required. Verify whether an email is already registered in a sector, track daily team progress, and manage <span className="font-mono text-sm text-slate-800">@newmail.store</span> &amp; disposable OTP inboxes in one private workspace.
             </p>
 
             {notice && (
@@ -75,7 +76,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 label={isSigningIn ? 'Signing in...' : 'Sign in with Google'}
               />
               <p className="text-xs text-slate-500">
-                Sign in securely with Google — no Sheets permission required.
+                One-click Google sign-in — no Google Sheets permission needed.
               </p>
             </div>
 
@@ -87,15 +88,15 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 </p>
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Sheets-Only Storage</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Private Sheet Sync</h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Stores Users, Sectors, Email_Records, Activity_Logs, and Settings in one spreadsheet.
+                  Powered privately by a server-connected Google Sheet—regular users never need Sheet edit access.
                 </p>
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Multi-User Roles</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Built-in OTP Inboxes</h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Checks every signed-in account against the Users tab for Admin or User access.
+                  Create <span className="font-mono">@newmail.store</span> addresses or use free disposable mail with instant OTP detection.
                 </p>
               </div>
             </div>
@@ -105,18 +106,19 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Database Schema Ready
+                  Private Database Ready
                 </h2>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Backed privately by <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with structured worksheets:
+                  Connected securely through the server backend to <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with six structured worksheets:
                 </p>
                 <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
                   {[
-                    { name: 'Users', desc: 'Authorized accounts, roles, and statuses' },
-                    { name: 'Sectors', desc: 'Facebook, YouTube, Fiverr, Google Account, and more' },
-                    { name: 'Email_Records', desc: 'Normalized email + sector registry' },
-                    { name: 'Activity_Logs', desc: 'Checks, registrations, duplicates, and admin changes' },
-                    { name: 'Settings', desc: 'Non-sensitive application preferences' },
+                    { name: 'Users', desc: 'Accounts, roles, active/inactive status, and last login' },
+                    { name: 'Sectors', desc: 'Facebook, YouTube, Fiverr, Google Account, and custom categories' },
+                    { name: 'Email_Records', desc: 'Normalized email + sector registry with notes & archiving' },
+                    { name: 'Daily_Stats', desc: 'Daily new registrations and duplicate counts per worker' },
+                    { name: 'Activity_Logs', desc: 'Full audit trail of checks, registrations, edits, and admin actions' },
+                    { name: 'Settings', desc: 'App preferences and admin-controlled Sheet visibility' },
                   ].map((sheet) => (
                     <li key={sheet.name} className="flex items-start justify-between gap-4 py-3">
                       <span className="font-mono text-xs font-semibold text-slate-900">
@@ -130,7 +132,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
 
               <div className="mt-6 flex items-center gap-2 text-xs text-slate-500">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                <span>Tokens remain in memory only and are never saved to browser storage.</span>
+                <span>Database credentials stay server-side. Raw Sheet links remain private unless shared by an admin.</span>
               </div>
             </div>
           </div>
@@ -148,38 +150,50 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 id="features-heading"
                 className="text-2xl font-bold tracking-tight text-slate-900"
               >
-                Built for Clean, Duplicate-Free Email Operations
+                Everything Your Team Needs for Clean Email Operations
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Email Usage Checker &amp; Tracker gives teams a fast, structured workspace to check email availability, log daily work, and manage disposable verification inboxes without spreadsheets breaking down.
+                Email Usage Checker &amp; Tracker combines duplicate-free email tracking, daily work reporting, and live verification inboxes inside a single fast, role-controlled workspace.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 {
                   icon: ShieldCheck,
                   title: 'Instant Duplicate Detection',
                   description:
-                    'Check normalized email and sector pairs in seconds before registration to stop accidental double entries.',
+                    'Check normalized email-and-sector pairs in seconds before registration to stop accidental double entries. Archived records stay reserved too.',
+                },
+                {
+                  icon: Mail,
+                  title: '@newmail.store Team Inbox',
+                  description:
+                    'Create unlimited real @newmail.store addresses, organize with My, Team, and Favorites tabs, mark private mailboxes, and auto-refresh every 20 seconds.',
+                },
+                {
+                  icon: Inbox,
+                  title: 'Free Temp Mail & OTP Grabber',
+                  description:
+                    'Spin up instant free disposable addresses right inside the workspace with one-click OTP code extraction and copy.',
                 },
                 {
                   icon: BarChart3,
                   title: 'Daily Work Reports',
                   description:
-                    'Monitor daily registered emails and duplicate attempts by team member with month filters and CSV export.',
+                    'Monitor daily registered emails, duplicate attempts, and totals by team member with month filters and CSV export.',
                 },
                 {
-                  icon: Inbox,
-                  title: 'Free Temp Mail Inbox',
+                  icon: Database,
+                  title: 'Records Search & Archiving',
                   description:
-                    'Create disposable email addresses directly in the workspace to receive messages and detect OTP codes quickly.',
+                    'Filter and search all registered email-sector pairs, edit notes, archive or restore entries, and export clean CSV backups.',
                 },
                 {
-                  icon: Users,
-                  title: 'Role-Based Admin Control',
+                  icon: Lock,
+                  title: 'Admin-Only Sheet Privacy',
                   description:
-                    'Approve team users, manage sectors, clean up old records, and control direct spreadsheet link visibility.',
+                    'Regular users work safely without touching or requesting the raw Google Sheet. Only an administrator can explicitly share the Sheet link with selected users from Settings.',
                 },
               ].map(({ icon: Icon, title, description }) => (
                 <article
@@ -216,19 +230,19 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   step: '01',
                   title: 'Sign in with Google',
                   description:
-                    'Authenticate securely with your authorized Google account. Access tokens stay in memory only and are never stored in the browser.',
+                    'Authenticate with one click using any Google account—no sensitive Google Sheets OAuth prompt, no scary warning screens, and no hourly reconnect pop-ups.',
                 },
                 {
                   step: '02',
-                  title: 'Verify & Register Emails',
+                  title: 'Check, Register & Grab OTPs',
                   description:
-                    'Select a sector, check whether the address was already used, and save valid entries straight to your shared Google Sheets database.',
+                    'Select a sector, verify availability, save clean records to the private central database, and receive verification codes via @newmail.store or free temp mail.',
                 },
                 {
                   step: '03',
-                  title: 'Review Team Reports',
+                  title: 'Report & Control Privacy',
                   description:
-                    'Admins and team members review daily progress, export summaries, and keep records organized by month and sector.',
+                    'Track daily team output, export CSV summaries, review activity logs, and manage user roles or private Sheet sharing directly from Admin Settings.',
                 },
               ].map((item) => (
                 <div
@@ -265,19 +279,27 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
               {[
                 {
                   q: 'What is Email Usage Checker & Tracker?',
-                  a: 'It is a web application for teams that need to check whether an email address has already been used for a specific platform or sector, log daily activity, and prevent duplicates.',
+                  a: 'It is a centralized team web app to verify whether an email address has already been used for a specific sector, track daily work, prevent duplicates, and read OTP verification emails.',
+                },
+                {
+                  q: 'Do I need to grant Google Sheets permission to log in?',
+                  a: 'No. Sign-in uses standard Google authentication only. All database reads and writes run safely through the private server backend.',
                 },
                 {
                   q: 'Can the same email be used in different sectors?',
-                  a: 'Yes. Duplicate checks are scoped per sector, so one email address can be registered in separate sectors while blocking duplicate entries inside the same sector.',
+                  a: 'Yes. Duplicate protection is scoped per sector, so one email can be registered across multiple separate sectors while blocking duplicates in the same sector.',
                 },
                 {
-                  q: 'Where is team data stored?',
-                  a: 'All users, sectors, email records, daily stats, activity logs, and settings are stored in your team’s shared Google Sheets database for easy ownership and backup.',
+                  q: 'How do @newmail.store and Free Temp Mail work?',
+                  a: 'You can create unlimited @newmail.store addresses (shared with your team, saved as favorites, or locked private) or generate free disposable addresses—both with instant OTP detection.',
                 },
                 {
-                  q: 'Who can access the workspace?',
-                  a: 'Only authorized Google accounts marked ACTIVE by an administrator can sign in and use the central team registry.',
+                  q: 'Where is team data stored, and can users access the Google Sheet?',
+                  a: 'All data stays in the administrator’s private Google Sheets database (Email_Usage_Checker_DB). Regular users cannot view or request the raw spreadsheet link.',
+                },
+                {
+                  q: 'Who can access the workspace and share the Sheet?',
+                  a: 'New Google users start as active standard users automatically (admins can deactivate accounts anytime). Only an administrator can choose to share the Sheet link button with a specific user from the Admin Panel.',
                 },
               ].map((item) => (
                 <div

@@ -3,10 +3,8 @@ import { User } from 'firebase/auth';
 import {
   Activity,
   ClipboardList,
-  Clock,
   Database,
   ExternalLink,
-  FileSpreadsheet,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -48,8 +46,6 @@ import {
   apiLoadSnapshot,
   apiRegisterEmail,
   apiRepairSchema,
-  apiRequestSheetAccess,
-  apiResolveSheetAccess,
   apiUpdateRecord,
   apiUpdateSector,
   apiUpdateSetting,
@@ -132,7 +128,6 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<SheetUser | null>(null);
   const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isRequestingSheet, setIsRequestingSheet] = useState(false);
 
   const [activePage, setActivePage] = useState<NavPage>(() => {
     try {
@@ -820,59 +815,6 @@ export default function App() {
     });
   };
 
-  const handleRequestSheetAccess = async () => {
-    if (!firebaseUser?.email || isRequestingSheet) return;
-    setIsRequestingSheet(true);
-    try {
-      const res = await apiRequestSheetAccess();
-      if (res.success) {
-        pushToast('success', 'Request Sent', 'Your request for Google Sheet access was sent to the admin.');
-        await syncDatabase(firebaseUser.email, { silent: true });
-      } else {
-        pushToast('error', 'Request Failed', res.message);
-      }
-    } catch (err) {
-      if (err instanceof SessionExpiredError) handleAuthExpired();
-      else pushToast('error', 'Request Failed', err instanceof Error ? err.message : 'Try again.');
-    } finally {
-      setIsRequestingSheet(false);
-    }
-  };
-
-  const handleResolveSheetRequest = (targetEmail: string, decision: 'ACCEPT' | 'REJECT') => {
-    setConfirmState({
-      isOpen: true,
-      title: decision === 'ACCEPT' ? 'Approve Sheet Access Request' : 'Reject Sheet Access Request',
-      description:
-        decision === 'ACCEPT'
-          ? 'Reveal the Sheet link button to this user inside the app. Remember to also share the Google Sheet as Viewer in Google Drive if they should open it directly.'
-          : 'Dismiss this user’s request for Google Sheet access.',
-      details: [{ label: 'User Email', value: targetEmail }],
-      confirmLabel: decision === 'ACCEPT' ? 'Accept Request' : 'Reject Request',
-      variant: decision === 'ACCEPT' ? 'primary' : 'warning',
-      onConfirm: () =>
-        runConfirmed(async () => {
-          if (!firebaseUser?.email || !snapshot) return;
-          try {
-            const res = await apiResolveSheetAccess(targetEmail, decision);
-            if (res.success) {
-              pushToast(
-                'success',
-                decision === 'ACCEPT' ? 'Request Approved' : 'Request Rejected',
-                res.message
-              );
-              await syncDatabase(firebaseUser.email);
-            } else {
-              pushToast('error', 'Action Failed', res.message);
-            }
-          } catch (err) {
-            if (err instanceof SessionExpiredError) handleAuthExpired();
-            else pushToast('error', 'Error', err instanceof Error ? err.message : 'Action failed.');
-          }
-        }),
-    });
-  };
-
   const canViewSheetButton = useMemo(() => {
     if (!currentUser || !snapshot?.spreadsheetUrl) return false;
     if (currentUser.role === 'ADMIN') return true;
@@ -885,18 +827,6 @@ export default function App() {
     );
     return allowed.has(normalizeEmail(currentUser.googleEmail));
   }, [currentUser, snapshot?.settings, snapshot?.spreadsheetUrl]);
-
-  const hasRequestedSheet = useMemo(() => {
-    if (!currentUser || currentUser.role === 'ADMIN') return false;
-    const raw = snapshot?.settings.find((s) => s.key === 'SHEET_REQUEST_EMAILS')?.value || '';
-    const pending = new Set(
-      raw
-        .split(',')
-        .map((e) => normalizeEmail(e))
-        .filter(Boolean)
-    );
-    return pending.has(normalizeEmail(currentUser.googleEmail));
-  }, [currentUser, snapshot?.settings]);
 
   const navItems = useMemo(() => {
     const isAdmin = currentUser?.role === 'ADMIN';
@@ -1161,7 +1091,7 @@ export default function App() {
               />
               Sync
             </button>
-            {canViewSheetButton ? (
+            {canViewSheetButton && (
               <a
                 href={snapshot.spreadsheetUrl}
                 target="_blank"
@@ -1171,30 +1101,7 @@ export default function App() {
                 Sheet
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
-            ) : currentUser.role !== 'ADMIN' ? (
-              <button
-                type="button"
-                disabled={hasRequestedSheet || isRequestingSheet}
-                onClick={handleRequestSheetAccess}
-                className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
-                  hasRequestedSheet
-                    ? 'border-amber-200 bg-amber-50 text-amber-800 cursor-default'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60'
-                }`}
-              >
-                {hasRequestedSheet ? (
-                  <>
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sheet Requested
-                  </>
-                ) : (
-                  <>
-                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-                    {isRequestingSheet ? 'Sending...' : 'Request Sheet'}
-                  </>
-                )}
-              </button>
-            ) : null}
+            )}
           </div>
         </header>
 
@@ -1286,7 +1193,6 @@ export default function App() {
               snapshot={snapshot}
               onSaveSetting={handleSaveSetting}
               onUpdateSheetViewers={handleUpdateSheetViewers}
-              onResolveSheetRequest={handleResolveSheetRequest}
               onSwitchSpreadsheet={handleSwitchSpreadsheet}
               onNotify={pushToast}
               onRepairSchema={async () => {

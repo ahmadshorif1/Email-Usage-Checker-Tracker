@@ -176,17 +176,6 @@ export async function apiUpdateSetting(
   });
 }
 
-export async function apiRequestSheetAccess(): Promise<ApiResponse<Record<string, unknown>>> {
-  return callSheetsApi('request-sheet-access', { body: {} });
-}
-
-export async function apiResolveSheetAccess(
-  targetEmail: string,
-  decision: 'ACCEPT' | 'REJECT'
-): Promise<ApiResponse<Record<string, unknown>>> {
-  return callSheetsApi('resolve-sheet-access', { body: { targetEmail, decision } });
-}
-
 export async function apiRepairSchema(): Promise<ApiResponse<Record<string, unknown>>> {
   return callSheetsApi('repair-schema', { body: {} });
 }

@@ -32,7 +32,6 @@ interface SettingsViewProps {
   snapshot: DatabaseSnapshot;
   onSaveSetting: (setting: SheetSetting, value: string) => void;
   onUpdateSheetViewers?: (emails: string[], targetEmail: string, grant: boolean) => void;
-  onResolveSheetRequest?: (targetEmail: string, decision: 'ACCEPT' | 'REJECT') => void;
   onSwitchSpreadsheet: () => void;
   onRepairSchema: () => void;
   onNotify?: (type: 'success' | 'error' | 'info', title: string, description?: string) => void;
@@ -42,7 +41,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   snapshot,
   onSaveSetting,
   onUpdateSheetViewers,
-  onResolveSheetRequest,
   onSwitchSpreadsheet,
   onRepairSchema,
   onNotify,
@@ -180,127 +178,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 .map((e) => normalizeEmail(e))
                 .filter(Boolean);
               const allowedSet = new Set(allowedList);
-
-              const rawRequests =
-                snapshot.settings.find((s) => s.key === 'SHEET_REQUEST_EMAILS')?.value || '';
-              const pendingRequests = Array.from(
-                new Set(
-                  rawRequests
-                    .split(',')
-                    .map((e) => normalizeEmail(e))
-                    .filter((e) => e && !allowedSet.has(e))
-                )
-              );
-
               const regularUsers = snapshot.users.filter((u) => u.role !== 'ADMIN');
+
+              if (regularUsers.length === 0) {
+                return (
+                  <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
+                    No regular USER accounts are registered yet. All non-admin users are hidden from the Sheet button by default.
+                  </p>
+                );
+              }
 
               return (
                 <>
-                  {pendingRequests.length > 0 && (
-                    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold text-amber-900">
-                          Pending Sheet Access Requests ({pendingRequests.length})
-                        </h3>
-                        <span className="text-xs text-amber-800">
-                          After approving, also share the Sheet as Viewer in Google Drive if needed.
-                        </span>
-                      </div>
-                      <div className="mt-3 divide-y divide-amber-200/70">
-                        {pendingRequests.map((email) => {
-                          const matched = snapshot.users.find(
-                            (u) => normalizeEmail(u.googleEmail) === email
-                          );
-                          return (
-                            <div
-                              key={email}
-                              className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-xs font-semibold text-slate-900">
-                                  {matched?.displayName || email}
-                                </p>
-                                <p className="truncate font-mono text-xs text-slate-600">
-                                  {email}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => onResolveSheetRequest?.(email, 'ACCEPT')}
-                                  className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
-                                >
-                                  Accept
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onResolveSheetRequest?.(email, 'REJECT')}
-                                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {regularUsers.length === 0 ? (
-                    <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
-                      No regular USER accounts are registered yet. All non-admin users are hidden from the Sheet button by default.
-                    </p>
-                  ) : (
-                    <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-                      {regularUsers.map((u) => {
-                        const isAllowed = allowedSet.has(normalizeEmail(u.googleEmail));
-                        return (
-                          <div
-                            key={u.userId}
-                            className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-slate-900">
-                                {u.displayName || u.googleEmail}
-                              </p>
-                              <p className="truncate font-mono text-xs text-slate-500">
-                                {u.googleEmail} · {u.status}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!onUpdateSheetViewers) return;
-                                const norm = normalizeEmail(u.googleEmail);
-                                const next = isAllowed
-                                  ? allowedList.filter((e) => e !== norm)
-                                  : Array.from(new Set([...allowedList, norm]));
-                                onUpdateSheetViewers(next, norm, !isAllowed);
-                              }}
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                                isAllowed
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                              }`}
-                            >
-                              {isAllowed ? (
-                                <>
-                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                                  Allowed
-                                </>
-                              ) : (
-                                <>
-                                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                                  Hidden
-                                </>
-                              )}
-                            </button>
+                  <p className="mt-3 text-xs text-slate-500">
+                    Regular users cannot request access to the spreadsheet. Toggle a user to <span className="font-semibold text-emerald-700">Allowed</span> only if you choose to share the Sheet link with them (and share the file as Viewer in Google Drive).
+                  </p>
+                  <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+                    {regularUsers.map((u) => {
+                      const isAllowed = allowedSet.has(normalizeEmail(u.googleEmail));
+                      return (
+                        <div
+                          key={u.userId}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-900">
+                              {u.displayName || u.googleEmail}
+                            </p>
+                            <p className="truncate font-mono text-xs text-slate-500">
+                              {u.googleEmail} · {u.status}
+                            </p>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!onUpdateSheetViewers) return;
+                              const norm = normalizeEmail(u.googleEmail);
+                              const next = isAllowed
+                                ? allowedList.filter((e) => e !== norm)
+                                : Array.from(new Set([...allowedList, norm]));
+                              onUpdateSheetViewers(next, norm, !isAllowed);
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                              isAllowed
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {isAllowed ? (
+                              <>
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                Allowed
+                              </>
+                            ) : (
+                              <>
+                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hidden
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </>
               );
             })()}
