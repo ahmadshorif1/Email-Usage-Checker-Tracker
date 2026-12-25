@@ -679,6 +679,7 @@ async function recordOrUpdateCompletedPayment(
     email: string;
     gateway: BillingGateway;
     invoiceId: string;
+    alternateInvoiceIds?: string[];
     amount: number;
     currency: string;
     status: string;
@@ -686,8 +687,11 @@ async function recordOrUpdateCompletedPayment(
   }
 ): Promise<{ alreadyCompleted: boolean }> {
   const now = new Date().toISOString();
+  const matchIds = new Set(
+    [data.invoiceId, ...(data.alternateInvoiceIds || [])].map((id) => id.trim()).filter(Boolean)
+  );
   const existing = payments.find(
-    (p) => p.gateway === data.gateway && p.invoiceId === data.invoiceId && data.invoiceId.length > 0
+    (p) => p.gateway === data.gateway && p.invoiceId.length > 0 && matchIds.has(p.invoiceId)
   );
   if (existing && existing.status === 'COMPLETED') {
     return { alreadyCompleted: true };
@@ -729,10 +733,12 @@ async function activateProFromVerifiedPayment(
     email: string;
     gateway: BillingGateway;
     invoiceId: string;
+    alternateInvoiceIds?: string[];
     amount: number;
     currency: string;
     days?: number;
     customExpiresAt?: string;
+    preserveExistingActiveExpiry?: boolean;
   }
 ): Promise<{ activated: boolean; alreadyProcessed: boolean; expiresAt: string }> {
   const [subscriptions, payments] = await Promise.all([
@@ -743,6 +749,7 @@ async function activateProFromVerifiedPayment(
     email: params.email,
     gateway: params.gateway,
     invoiceId: params.invoiceId,
+    alternateInvoiceIds: params.alternateInvoiceIds,
     amount: params.amount,
     currency: params.currency,
     status: 'COMPLETED',
@@ -757,9 +764,12 @@ async function activateProFromVerifiedPayment(
     };
   }
   const now = new Date().toISOString();
-  const expiresAt =
-    params.customExpiresAt && Number.isFinite(new Date(params.customExpiresAt).getTime())
-      ? new Date(params.customExpiresAt).toISOString()
+  const hasValidCustomExpiry =
+    Boolean(params.customExpiresAt) && Number.isFinite(new Date(params.customExpiresAt!).getTime());
+  const expiresAt = hasValidCustomExpiry
+    ? new Date(params.customExpiresAt!).toISOString()
+    : params.preserveExistingActiveExpiry && isSubscriptionCurrentlyActive(existingSub)
+      ? existingSub!.expiresAt
       : computeNextExpiry(existingSub, params.days || PRO_DURATION_DAYS);
 
   await upsertSubscription(spreadsheetId, token, existingSub, {
@@ -959,34 +969,71 @@ export default async function handler(req: ReqLike, res: ResLike) {
       await ensureBillingTabs(spreadsheetId, saToken);
 
       const refId = String(dataObj.id || '').trim();
+      const checkoutId = String(dataObj.checkout_id || '').trim();
+      const subObj =
+        dataObj.subscription && typeof dataObj.subscription === 'object'
+          ? (dataObj.subscription as Record<string, unknown>)
+          : {};
+      const billingReason = String(dataObj.billing_reason || '').trim().toLowerCase();
       const currency = String(dataObj.currency || 'USD').trim().toUpperCase();
       const amountCents = Number(dataObj.total_amount ?? dataObj.amount ?? pricing.usd * 100);
       const amount = Number.isFinite(amountCents)
         ? Math.round((amountCents / 100) * 100) / 100
         : pricing.usd;
-      const periodEnd = String(dataObj.current_period_end || '').trim();
+      const periodEnd = String(dataObj.current_period_end || subObj.current_period_end || '').trim();
 
-      if (
-        eventType === 'order.paid' ||
-        eventType === 'subscription.active' ||
-        eventType === 'subscription.created'
-      ) {
+      // Only order.paid records a payment entry so a single purchase is never double-counted.
+      if (eventType === 'order.paid') {
+        const invoiceKey = refId ? `order:${refId}` : `order.paid:${Date.now()}`;
+        const alternateInvoiceIds = [
+          checkoutId ? `checkout:${checkoutId}` : '',
+          refId ? `order.paid:${refId}` : '',
+        ].filter(Boolean);
+        const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
+          email: eventEmail,
+          gateway: 'POLAR',
+          invoiceId: invoiceKey,
+          alternateInvoiceIds,
+          amount: amount > 0 ? amount : pricing.usd,
+          currency,
+          days: PRO_DURATION_DAYS,
+          customExpiresAt: periodEnd || undefined,
+          // Keep existing expiry when Polar emits order.paid for the same initial checkout
+          // after subscription.active/verify-polar already set the 30-day period end.
+          preserveExistingActiveExpiry: billingReason !== 'subscription_cycle',
+        });
+        res.status(200).json({ ok: true, ...result });
+        return;
+      }
+
+      // Subscription lifecycle events update the user's authoritative period end without adding a payment row.
+      if (eventType === 'subscription.active' || eventType === 'subscription.created') {
         const lsStatus = String(dataObj.status || '').trim().toLowerCase();
         if (eventType === 'subscription.created' && lsStatus && lsStatus !== 'active' && lsStatus !== 'trialing') {
           res.status(200).json({ ok: true, ignored: `Subscription status ${lsStatus}` });
           return;
         }
-        const invoiceKey = refId ? `${eventType}:${refId}` : `${eventType}:${Date.now()}`;
-        const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
+        const subs = await readSubscriptions(spreadsheetId, saToken);
+        const existingSub = subs.find((s) => s.email === eventEmail);
+        const hasValidPeriodEnd = Boolean(periodEnd) && Number.isFinite(new Date(periodEnd).getTime());
+        const expiresAt = hasValidPeriodEnd
+          ? new Date(periodEnd).toISOString()
+          : isSubscriptionCurrentlyActive(existingSub)
+            ? existingSub!.expiresAt
+            : computeNextExpiry(existingSub, PRO_DURATION_DAYS);
+
+        await upsertSubscription(spreadsheetId, saToken, existingSub, {
           email: eventEmail,
+          plan: 'PRO',
+          status: 'ACTIVE',
           gateway: 'POLAR',
-          invoiceId: invoiceKey,
-          amount: amount > 0 ? amount : pricing.usd,
-          currency,
-          days: PRO_DURATION_DAYS,
-          customExpiresAt: periodEnd || undefined,
+          paymentRef: existingSub?.paymentRef || (refId ? `sub:${refId}` : ''),
+          amount: existingSub?.amount || (amount > 0 ? amount : pricing.usd),
+          currency: existingSub?.currency || currency,
+          expiresAt,
+          updatedAt: new Date().toISOString(),
         });
-        res.status(200).json({ ok: true, ...result });
+        res.status(200).json({ ok: true, activated: true, expiresAt });
         return;
       }
 
@@ -1297,13 +1344,20 @@ export default async function handler(req: ReqLike, res: ResLike) {
         ? Math.round((totalCents / 100) * 100) / 100
         : pricing.usd;
       const currency = String(checkout.currency || 'USD').trim().toUpperCase();
+      const orderId = String(checkout.order_id || '').trim();
+      const invoiceId = orderId ? `order:${orderId}` : `checkout:${checkoutId}`;
+      const alternateInvoiceIds = orderId
+        ? [`checkout:${checkoutId}`, `order.paid:${orderId}`]
+        : [];
       const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
         email: checkoutEmail || identity.email,
         gateway: 'POLAR',
-        invoiceId: `checkout:${checkoutId}`,
+        invoiceId,
+        alternateInvoiceIds,
         amount,
         currency,
         days: PRO_DURATION_DAYS,
+        preserveExistingActiveExpiry: true,
       });
       res.status(200).json({
         ok: true,
