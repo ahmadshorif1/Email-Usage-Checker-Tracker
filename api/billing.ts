@@ -27,6 +27,11 @@ const WEBHOOK_TOLERANCE_SECONDS = 300; // 5 minute replay window
 const TAB_USERS = 'Users';
 const TAB_SUBSCRIPTIONS = 'Subscriptions';
 const TAB_PAYMENTS = 'Payments';
+const TAB_PLANS = 'Plans';
+const TAB_WALLET_LEDGER = 'Wallet_Ledger';
+
+const BDT_TOPUP_PACKS = [500, 1000, 2000];
+const USD_TOPUP_PACKS = [5, 10, 25];
 
 const SUBSCRIPTION_HEADERS = [
   'Email',
@@ -53,6 +58,31 @@ const PAYMENT_HEADERS = [
   'Raw_Plan',
 ];
 
+const PLAN_HEADERS = [
+  'Plan_ID',
+  'Name',
+  'Price_BDT',
+  'Price_USD',
+  'Duration_Days',
+  'Mailbox_Limit',
+  'Allow_Private',
+  'Allow_CSV',
+  'Polar_Product_ID',
+  'Active',
+];
+
+const WALLET_LEDGER_HEADERS = [
+  'Entry_ID',
+  'Email',
+  'Currency',
+  'Type',
+  'Amount',
+  'Reference_ID',
+  'Gateway',
+  'Note',
+  'Created_At',
+];
+
 type ReqLike = IncomingMessage & {
   method?: string;
   query?: Record<string, string | string[] | undefined>;
@@ -73,13 +103,41 @@ interface JwkKey {
 }
 
 type PlanTier = 'FREE' | 'PRO';
-type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'ADMIN';
+type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN';
 type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+type WalletCurrency = 'BDT' | 'USD';
+type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST';
+
+interface PlanRow {
+  planId: string;
+  name: string;
+  priceBdt: number;
+  priceUsd: number;
+  durationDays: number;
+  mailboxLimit: number | 'UNLIMITED';
+  allowPrivate: boolean;
+  allowCsv: boolean;
+  polarProductId: string;
+  active: boolean;
+}
+
+interface WalletLedgerRow {
+  rowIndex: number;
+  entryId: string;
+  email: string;
+  currency: WalletCurrency;
+  type: WalletEntryType;
+  amount: number;
+  referenceId: string;
+  gateway: BillingGateway;
+  note: string;
+  createdAt: string;
+}
 
 interface SubscriptionRow {
   rowIndex: number;
   email: string;
-  plan: PlanTier;
+  plan: string;
   status: SubscriptionState;
   gateway: BillingGateway | '';
   paymentRef: string;
@@ -470,18 +528,222 @@ async function sheetsFetch<T>(url: string, accessToken: string, init: RequestIni
   return json as T;
 }
 
-async function ensureBillingTabs(spreadsheetId: string, token: string): Promise<void> {
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function isPaidPlanId(planRaw: string): boolean {
+  const p = String(planRaw || '').trim().toUpperCase();
+  return p === 'PRO' || p.startsWith('PRO_') || p.startsWith('BUSINESS_');
+}
+
+function getPolarCreditPackProductIds(): Record<number, string> {
+  const out: Record<number, string> = {};
+  const p5 = (process.env.POLAR_CREDIT_5_PRODUCT_ID || '').trim();
+  const p10 = (process.env.POLAR_CREDIT_10_PRODUCT_ID || '').trim();
+  const p25 = (process.env.POLAR_CREDIT_25_PRODUCT_ID || '').trim();
+  if (p5) out[5] = p5;
+  if (p10) out[10] = p10;
+  if (p25) out[25] = p25;
+  return out;
+}
+
+function getDefaultPlans(pricing: { bdt: number; usd: number; freeMailboxLimit: number }): PlanRow[] {
+  const defaultPolarProductId = (process.env.POLAR_PRODUCT_ID || '').trim();
+  return [
+    {
+      planId: 'FREE',
+      name: 'Free',
+      priceBdt: 0,
+      priceUsd: 0,
+      durationDays: 0,
+      mailboxLimit: pricing.freeMailboxLimit,
+      allowPrivate: false,
+      allowCsv: false,
+      polarProductId: '',
+      active: true,
+    },
+    {
+      planId: 'PRO_MONTHLY',
+      name: 'Pro Monthly',
+      priceBdt: pricing.bdt,
+      priceUsd: pricing.usd,
+      durationDays: 30,
+      mailboxLimit: 'UNLIMITED',
+      allowPrivate: true,
+      allowCsv: true,
+      polarProductId: defaultPolarProductId,
+      active: true,
+    },
+    {
+      planId: 'BUSINESS_MONTHLY',
+      name: 'Business / Agency (Monthly)',
+      priceBdt: 999,
+      priceUsd: 12,
+      durationDays: 30,
+      mailboxLimit: 'UNLIMITED',
+      allowPrivate: true,
+      allowCsv: true,
+      polarProductId: '',
+      active: true,
+    },
+    {
+      planId: 'BUSINESS_YEARLY',
+      name: 'Business / Agency (Yearly)',
+      priceBdt: 9999,
+      priceUsd: 120,
+      durationDays: 365,
+      mailboxLimit: 'UNLIMITED',
+      allowPrivate: true,
+      allowCsv: true,
+      polarProductId: '',
+      active: true,
+    },
+  ];
+}
+
+function planToRowValues(p: PlanRow): string[] {
+  return [
+    p.planId,
+    p.name,
+    String(p.priceBdt),
+    String(p.priceUsd),
+    String(p.durationDays),
+    p.mailboxLimit === 'UNLIMITED' ? 'UNLIMITED' : String(p.mailboxLimit),
+    p.allowPrivate ? 'YES' : 'NO',
+    p.allowCsv ? 'YES' : 'NO',
+    p.polarProductId,
+    p.active ? 'YES' : 'NO',
+  ];
+}
+
+function parseBoolYes(raw: unknown): boolean {
+  const s = String(raw ?? '').trim().toUpperCase();
+  return s === 'YES' || s === 'TRUE' || s === '1';
+}
+
+function parsePlans(rows: string[][], pricing: { bdt: number; usd: number; freeMailboxLimit: number }): PlanRow[] {
+  const defaultPolarId = (process.env.POLAR_PRODUCT_ID || '').trim();
+  const parsed = rows
+    .slice(1)
+    .map((r): PlanRow | null => {
+      const planId = String(r[0] ?? '').trim().toUpperCase();
+      if (!planId) return null;
+      const limitRaw = String(r[5] ?? 'UNLIMITED').trim().toUpperCase();
+      const limitNum = Number(limitRaw);
+      const mailboxLimit: number | 'UNLIMITED' =
+        limitRaw === 'UNLIMITED' || !Number.isFinite(limitNum) || limitNum <= 0
+          ? 'UNLIMITED'
+          : Math.round(limitNum);
+      const sheetPolarId = String(r[8] ?? '').trim();
+      return {
+        planId,
+        name: String(r[1] ?? planId).trim() || planId,
+        priceBdt: Math.max(0, roundMoney(Number(r[2] ?? 0) || 0)),
+        priceUsd: Math.max(0, roundMoney(Number(r[3] ?? 0) || 0)),
+        durationDays: Math.max(0, Math.round(Number(r[4] ?? 30) || 0)),
+        mailboxLimit,
+        allowPrivate: parseBoolYes(r[6]),
+        allowCsv: parseBoolYes(r[7]),
+        polarProductId: sheetPolarId || (planId === 'PRO_MONTHLY' ? defaultPolarId : ''),
+        active: r[9] === undefined || String(r[9]).trim() === '' ? true : parseBoolYes(r[9]),
+      };
+    })
+    .filter((p): p is PlanRow => p !== null);
+
+  return parsed.length > 0 ? parsed : getDefaultPlans(pricing);
+}
+
+function parseWalletLedger(rows: string[][]): WalletLedgerRow[] {
+  return rows
+    .slice(1)
+    .map((r, i) => {
+      const curRaw = String(r[2] ?? 'BDT').trim().toUpperCase();
+      const currency: WalletCurrency = curRaw === 'USD' ? 'USD' : 'BDT';
+      const typeRaw = String(r[3] ?? 'TOPUP').trim().toUpperCase();
+      const type: WalletEntryType =
+        typeRaw === 'PLAN_PURCHASE' || typeRaw === 'REFUND' || typeRaw === 'ADMIN_ADJUST'
+          ? typeRaw
+          : 'TOPUP';
+      const gwRaw = String(r[6] ?? 'ADMIN').trim().toUpperCase();
+      const gateway: BillingGateway =
+        gwRaw === 'UDDOKTAPAY' || gwRaw === 'POLAR' || gwRaw === 'WALLET' ? gwRaw : 'ADMIN';
+      return {
+        rowIndex: i + 2,
+        entryId: String(r[0] ?? '').trim(),
+        email: normalizeEmail(r[1]),
+        currency,
+        type,
+        amount: Number(r[4] ?? 0) || 0,
+        referenceId: String(r[5] ?? '').trim(),
+        gateway,
+        note: String(r[7] ?? '').trim(),
+        createdAt: String(r[8] ?? '').trim(),
+      };
+    })
+    .filter((w) => w.entryId.length > 0 && w.email.length > 0);
+}
+
+function computeWalletBalances(ledger: WalletLedgerRow[], email: string): { bdt: number; usd: number } {
+  let bdt = 0;
+  let usd = 0;
+  for (const row of ledger) {
+    if (row.email !== email) continue;
+    if (row.currency === 'USD') usd += row.amount;
+    else bdt += row.amount;
+  }
+  return { bdt: roundMoney(bdt), usd: roundMoney(usd) };
+}
+
+function toPublicPlan(p: PlanRow) {
+  return {
+    planId: p.planId,
+    name: p.name,
+    priceBdt: p.priceBdt,
+    priceUsd: p.priceUsd,
+    durationDays: p.durationDays,
+    mailboxLimit: p.mailboxLimit,
+    allowPrivate: p.allowPrivate,
+    allowCsv: p.allowCsv,
+    hasPolarProduct: Boolean(p.polarProductId),
+    active: p.active,
+  };
+}
+
+function resolvePlanById(plans: PlanRow[], rawPlanId: string | undefined): PlanRow | undefined {
+  const normalized = String(rawPlanId || '').trim().toUpperCase();
+  if (!normalized || normalized === 'PRO') {
+    return plans.find((p) => p.planId === 'PRO_MONTHLY' && p.active) || plans.find((p) => p.active && p.planId !== 'FREE');
+  }
+  return plans.find((p) => p.planId === normalized);
+}
+
+async function ensureBillingTabs(
+  spreadsheetId: string,
+  token: string,
+  pricing: { bdt: number; usd: number; freeMailboxLimit: number }
+): Promise<void> {
   const meta = await sheetsFetch<{ sheets: Array<{ properties: { sheetId: number; title: string } }> }>(
     `${SHEETS_API_BASE}/${spreadsheetId}?fields=sheets.properties(sheetId,title)`,
     token
   );
   const titles = new Set(meta.sheets.map((s) => s.properties.title));
-  const missing: Array<{ name: string; headers: string[] }> = [];
+  const missing: Array<{ name: string; headers: string[]; seedRows?: string[][] }> = [];
   if (!titles.has(TAB_SUBSCRIPTIONS)) {
     missing.push({ name: TAB_SUBSCRIPTIONS, headers: SUBSCRIPTION_HEADERS });
   }
   if (!titles.has(TAB_PAYMENTS)) {
     missing.push({ name: TAB_PAYMENTS, headers: PAYMENT_HEADERS });
+  }
+  if (!titles.has(TAB_PLANS)) {
+    missing.push({
+      name: TAB_PLANS,
+      headers: PLAN_HEADERS,
+      seedRows: getDefaultPlans(pricing).map(planToRowValues),
+    });
+  }
+  if (!titles.has(TAB_WALLET_LEDGER)) {
+    missing.push({ name: TAB_WALLET_LEDGER, headers: WALLET_LEDGER_HEADERS });
   }
   if (missing.length === 0) return;
 
@@ -500,10 +762,11 @@ async function ensureBillingTabs(spreadsheetId: string, token: string): Promise<
   });
 
   for (const m of missing) {
+    const values = [m.headers, ...(m.seedRows || [])].map((row) => row.map((c) => sanitizeCell(c)));
     await sheetsFetch(
       `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(m.name, 'A1')}?valueInputOption=RAW`,
       token,
-      { method: 'PUT', body: JSON.stringify({ values: [m.headers] }) }
+      { method: 'PUT', body: JSON.stringify({ values }) }
     );
   }
 }
@@ -539,7 +802,7 @@ function parseSubscriptions(rows: string[][]): SubscriptionRow[] {
   return rows
     .slice(1)
     .map((r, i) => {
-      const planRaw = String(r[1] ?? 'FREE').trim().toUpperCase();
+      const planRaw = String(r[1] ?? 'FREE').trim().toUpperCase() || 'FREE';
       const statusRaw = String(r[2] ?? 'FREE').trim().toUpperCase();
       const gatewayRaw = String(r[3] ?? '').trim().toUpperCase();
       const status: SubscriptionState =
@@ -547,13 +810,16 @@ function parseSubscriptions(rows: string[][]): SubscriptionRow[] {
           ? statusRaw
           : 'FREE';
       const gateway: BillingGateway | '' =
-        gatewayRaw === 'UDDOKTAPAY' || gatewayRaw === 'POLAR' || gatewayRaw === 'ADMIN'
+        gatewayRaw === 'UDDOKTAPAY' ||
+        gatewayRaw === 'POLAR' ||
+        gatewayRaw === 'WALLET' ||
+        gatewayRaw === 'ADMIN'
           ? gatewayRaw
           : '';
       return {
         rowIndex: i + 2,
         email: normalizeEmail(r[0]),
-        plan: (planRaw === 'PRO' ? 'PRO' : 'FREE') as PlanTier,
+        plan: planRaw,
         status,
         gateway,
         paymentRef: String(r[4] ?? '').trim(),
@@ -572,7 +838,9 @@ function parsePayments(rows: string[][]): PaymentRow[] {
     .map((r, i) => {
       const gatewayRaw = String(r[2] ?? 'UDDOKTAPAY').trim().toUpperCase();
       const gateway: BillingGateway =
-        gatewayRaw === 'POLAR' || gatewayRaw === 'ADMIN' ? gatewayRaw : 'UDDOKTAPAY';
+        gatewayRaw === 'POLAR' || gatewayRaw === 'WALLET' || gatewayRaw === 'ADMIN'
+          ? gatewayRaw
+          : 'UDDOKTAPAY';
       return {
         rowIndex: i + 2,
         paymentId: String(r[0] ?? '').trim(),
@@ -584,7 +852,7 @@ function parsePayments(rows: string[][]): PaymentRow[] {
         status: String(r[6] ?? '').trim().toUpperCase(),
         createdAt: String(r[7] ?? '').trim(),
         verifiedAt: String(r[8] ?? '').trim(),
-        plan: String(r[9] ?? 'PRO').trim().toUpperCase(),
+        plan: String(r[9] ?? 'PRO_MONTHLY').trim().toUpperCase(),
       };
     })
     .filter((p) => p.paymentId.length > 0 || p.invoiceId.length > 0);
@@ -604,6 +872,26 @@ async function readPayments(spreadsheetId: string, token: string): Promise<Payme
     token
   );
   return parsePayments(res.values || []);
+}
+
+async function readPlans(
+  spreadsheetId: string,
+  token: string,
+  pricing: { bdt: number; usd: number; freeMailboxLimit: number }
+): Promise<PlanRow[]> {
+  const res = await sheetsFetch<{ values?: string[][] }>(
+    `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_PLANS, 'A1:J')}`,
+    token
+  );
+  return parsePlans(res.values || [], pricing);
+}
+
+async function readWalletLedger(spreadsheetId: string, token: string): Promise<WalletLedgerRow[]> {
+  const res = await sheetsFetch<{ values?: string[][] }>(
+    `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_WALLET_LEDGER, 'A1:I')}`,
+    token
+  );
+  return parseWalletLedger(res.values || []);
 }
 
 async function isCallerAdminInSheet(
@@ -631,7 +919,7 @@ async function isCallerAdminInSheet(
 }
 
 function isSubscriptionCurrentlyActive(sub?: SubscriptionRow): boolean {
-  if (!sub || sub.plan !== 'PRO' || sub.status !== 'ACTIVE') return false;
+  if (!sub || !isPaidPlanId(sub.plan) || sub.status !== 'ACTIVE') return false;
   if (!sub.expiresAt) return false;
   const expMs = new Date(sub.expiresAt).getTime();
   return Number.isFinite(expMs) && expMs > Date.now();
@@ -731,6 +1019,7 @@ async function activateProFromVerifiedPayment(
   token: string,
   params: {
     email: string;
+    planId?: string;
     gateway: BillingGateway;
     invoiceId: string;
     alternateInvoiceIds?: string[];
@@ -740,7 +1029,8 @@ async function activateProFromVerifiedPayment(
     customExpiresAt?: string;
     preserveExistingActiveExpiry?: boolean;
   }
-): Promise<{ activated: boolean; alreadyProcessed: boolean; expiresAt: string }> {
+): Promise<{ activated: boolean; alreadyProcessed: boolean; expiresAt: string; planId: string }> {
+  const planId = isPaidPlanId(params.planId || '') ? String(params.planId).trim().toUpperCase() : 'PRO_MONTHLY';
   const [subscriptions, payments] = await Promise.all([
     readSubscriptions(spreadsheetId, token),
     readPayments(spreadsheetId, token),
@@ -753,7 +1043,7 @@ async function activateProFromVerifiedPayment(
     amount: params.amount,
     currency: params.currency,
     status: 'COMPLETED',
-    plan: 'PRO',
+    plan: planId,
   });
   const existingSub = subscriptions.find((s) => s.email === params.email);
   if (res.alreadyCompleted) {
@@ -761,6 +1051,7 @@ async function activateProFromVerifiedPayment(
       activated: false,
       alreadyProcessed: true,
       expiresAt: existingSub?.expiresAt || '',
+      planId: existingSub?.plan || planId,
     };
   }
   const now = new Date().toISOString();
@@ -774,7 +1065,7 @@ async function activateProFromVerifiedPayment(
 
   await upsertSubscription(spreadsheetId, token, existingSub, {
     email: params.email,
-    plan: 'PRO',
+    plan: planId,
     status: 'ACTIVE',
     gateway: params.gateway,
     paymentRef: params.invoiceId,
@@ -784,7 +1075,70 @@ async function activateProFromVerifiedPayment(
     updatedAt: now,
   });
 
-  return { activated: true, alreadyProcessed: false, expiresAt };
+  return { activated: true, alreadyProcessed: false, expiresAt, planId };
+}
+
+async function creditWalletFromVerifiedTopup(
+  spreadsheetId: string,
+  token: string,
+  params: {
+    email: string;
+    currency: WalletCurrency;
+    amount: number;
+    gateway: BillingGateway;
+    referenceId: string;
+    alternateReferenceIds?: string[];
+    note?: string;
+  }
+): Promise<{ credited: boolean; alreadyProcessed: boolean; balance: number }> {
+  const positiveAmount = roundMoney(Math.abs(params.amount));
+  const [ledger, payments] = await Promise.all([
+    readWalletLedger(spreadsheetId, token),
+    readPayments(spreadsheetId, token),
+  ]);
+  const matchIds = new Set(
+    [params.referenceId, ...(params.alternateReferenceIds || [])].map((s) => s.trim()).filter(Boolean)
+  );
+  const existingEntry = ledger.find(
+    (row) => row.gateway === params.gateway && row.referenceId.length > 0 && matchIds.has(row.referenceId)
+  );
+  if (existingEntry) {
+    const balances = computeWalletBalances(ledger, params.email);
+    return {
+      credited: false,
+      alreadyProcessed: true,
+      balance: params.currency === 'USD' ? balances.usd : balances.bdt,
+    };
+  }
+
+  const now = new Date().toISOString();
+  await appendRow(spreadsheetId, token, TAB_WALLET_LEDGER, [
+    generateId('WLT'),
+    params.email,
+    params.currency,
+    'TOPUP',
+    String(positiveAmount),
+    params.referenceId,
+    params.gateway,
+    params.note || `Prepaid ${params.currency} credit top-up`,
+    now,
+  ]);
+  await recordOrUpdateCompletedPayment(spreadsheetId, token, payments, {
+    email: params.email,
+    gateway: params.gateway,
+    invoiceId: params.referenceId,
+    alternateInvoiceIds: params.alternateReferenceIds,
+    amount: positiveAmount,
+    currency: params.currency,
+    status: 'COMPLETED',
+    plan: 'WALLET_TOPUP',
+  });
+
+  const current = computeWalletBalances(ledger, params.email);
+  const nextBalance = roundMoney(
+    (params.currency === 'USD' ? current.usd : current.bdt) + positiveAmount
+  );
+  return { credited: true, alreadyProcessed: false, balance: nextBalance };
 }
 
 async function verifyUddoktaPayInvoice(
@@ -794,6 +1148,8 @@ async function verifyUddoktaPayInvoice(
   status: string;
   amount: number;
   metadataEmail: string;
+  metadataPurpose: string;
+  metadataPlanId: string;
   invoiceId: string;
   raw: Record<string, unknown>;
 }> {
@@ -818,6 +1174,8 @@ async function verifyUddoktaPayInvoice(
     status: String(payload.status || '').trim().toUpperCase(),
     amount: Number(payload.amount ?? 0) || 0,
     metadataEmail: normalizeEmail(metadata.email || metadata.user_email || ''),
+    metadataPurpose: String(metadata.purpose || '').trim().toUpperCase(),
+    metadataPlanId: String(metadata.plan_id || metadata.plan || '').trim().toUpperCase(),
     invoiceId: String(payload.invoice_id || invoiceId).trim(),
     raw: payload,
   };
@@ -826,12 +1184,15 @@ async function verifyUddoktaPayInvoice(
 const ALLOWED_ACTIONS = new Set([
   'status',
   'create-checkout',
+  'create-topup',
+  'wallet-purchase',
   'verify-uddoktapay',
   'verify-polar',
   'webhook-uddoktapay',
   'webhook-polar',
   'admin-overview',
   'admin-set-plan',
+  'admin-adjust-wallet',
 ]);
 
 export default async function handler(req: ReqLike, res: ResLike) {
@@ -890,13 +1251,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(200).json({ ok: true, status: verified.status });
         return;
       }
-      if (verified.amount < pricing.bdt) {
-        res.status(400).json({ error: 'Verified payment amount is below the Pro plan price.' });
-        return;
-      }
       const saToken = await getServiceAccountAccessToken();
-      await ensureBillingTabs(spreadsheetId, saToken);
-      const payments = await readPayments(spreadsheetId, saToken);
+      await ensureBillingTabs(spreadsheetId, saToken, pricing);
+      const [payments, plans] = await Promise.all([
+        readPayments(spreadsheetId, saToken),
+        readPlans(spreadsheetId, saToken, pricing),
+      ]);
       const existingRow = payments.find(
         (p) => p.gateway === 'UDDOKTAPAY' && p.invoiceId === verified.invoiceId
       );
@@ -905,13 +1265,38 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(400).json({ error: 'Verified payment has no associated user email.' });
         return;
       }
+
+      if (verified.metadataPurpose === 'WALLET_TOPUP') {
+        if (verified.amount < 10) {
+          res.status(400).json({ error: 'Invalid top-up amount.' });
+          return;
+        }
+        const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
+          email: targetEmail,
+          currency: 'BDT',
+          amount: verified.amount,
+          gateway: 'UDDOKTAPAY',
+          referenceId: verified.invoiceId,
+          note: `UddoktaPay BDT top-up (৳${verified.amount})`,
+        });
+        res.status(200).json({ ok: true, purpose: 'WALLET_TOPUP', ...credited });
+        return;
+      }
+
+      const targetPlan = resolvePlanById(plans, verified.metadataPlanId);
+      const minPrice = targetPlan?.priceBdt || pricing.bdt;
+      if (verified.amount < minPrice) {
+        res.status(400).json({ error: 'Verified payment amount is below the selected plan price.' });
+        return;
+      }
       const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
         email: targetEmail,
+        planId: targetPlan?.planId || 'PRO_MONTHLY',
         gateway: 'UDDOKTAPAY',
         invoiceId: verified.invoiceId,
         amount: verified.amount,
         currency: 'BDT',
-        days: PRO_DURATION_DAYS,
+        days: targetPlan?.durationDays || PRO_DURATION_DAYS,
       });
       res.status(200).json({ ok: true, ...result });
       return;
@@ -966,10 +1351,18 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
 
       const saToken = await getServiceAccountAccessToken();
-      await ensureBillingTabs(spreadsheetId, saToken);
+      await ensureBillingTabs(spreadsheetId, saToken, pricing);
+      const plans = await readPlans(spreadsheetId, saToken, pricing);
 
       const refId = String(dataObj.id || '').trim();
       const checkoutId = String(dataObj.checkout_id || '').trim();
+      const productId = String(dataObj.product_id || '').trim();
+      const metaPurpose = String(metadata.purpose || '').trim().toUpperCase();
+      const metaPlanId = String(metadata.plan_id || metadata.plan || '').trim().toUpperCase();
+      const creditPackMap = getPolarCreditPackProductIds();
+      const creditPackEntry = Object.entries(creditPackMap).find(([, pid]) => pid === productId);
+      const isWalletTopup = metaPurpose === 'WALLET_TOPUP' || Boolean(creditPackEntry);
+
       const subObj =
         dataObj.subscription && typeof dataObj.subscription === 'object'
           ? (dataObj.subscription as Record<string, unknown>)
@@ -982,6 +1375,10 @@ export default async function handler(req: ReqLike, res: ResLike) {
         : pricing.usd;
       const periodEnd = String(dataObj.current_period_end || subObj.current_period_end || '').trim();
 
+      const matchedPlan =
+        plans.find((p) => productId && p.polarProductId === productId) ||
+        resolvePlanById(plans, metaPlanId);
+
       // Only order.paid records a payment entry so a single purchase is never double-counted.
       if (eventType === 'order.paid') {
         const invoiceKey = refId ? `order:${refId}` : `order.paid:${Date.now()}`;
@@ -989,17 +1386,34 @@ export default async function handler(req: ReqLike, res: ResLike) {
           checkoutId ? `checkout:${checkoutId}` : '',
           refId ? `order.paid:${refId}` : '',
         ].filter(Boolean);
+
+        if (isWalletTopup) {
+          const topupAmount = amount > 0 ? amount : Number(creditPackEntry?.[0] || pricing.usd);
+          const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
+            email: eventEmail,
+            currency: 'USD',
+            amount: topupAmount,
+            gateway: 'POLAR',
+            referenceId: invoiceKey,
+            alternateReferenceIds: alternateInvoiceIds,
+            note: `Polar USD credit pack ($${topupAmount})`,
+          });
+          res.status(200).json({ ok: true, purpose: 'WALLET_TOPUP', ...credited });
+          return;
+        }
+
         const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
           email: eventEmail,
+          planId: matchedPlan?.planId || 'PRO_MONTHLY',
           gateway: 'POLAR',
           invoiceId: invoiceKey,
           alternateInvoiceIds,
-          amount: amount > 0 ? amount : pricing.usd,
+          amount: amount > 0 ? amount : matchedPlan?.priceUsd || pricing.usd,
           currency,
-          days: PRO_DURATION_DAYS,
+          days: matchedPlan?.durationDays || PRO_DURATION_DAYS,
           customExpiresAt: periodEnd || undefined,
           // Keep existing expiry when Polar emits order.paid for the same initial checkout
-          // after subscription.active/verify-polar already set the 30-day period end.
+          // after subscription.active/verify-polar already set the period end.
           preserveExistingActiveExpiry: billingReason !== 'subscription_cycle',
         });
         res.status(200).json({ ok: true, ...result });
@@ -1016,24 +1430,30 @@ export default async function handler(req: ReqLike, res: ResLike) {
         const subs = await readSubscriptions(spreadsheetId, saToken);
         const existingSub = subs.find((s) => s.email === eventEmail);
         const hasValidPeriodEnd = Boolean(periodEnd) && Number.isFinite(new Date(periodEnd).getTime());
+        const nextPlanId =
+          matchedPlan && isPaidPlanId(matchedPlan.planId)
+            ? matchedPlan.planId
+            : existingSub && isPaidPlanId(existingSub.plan)
+              ? existingSub.plan
+              : 'PRO_MONTHLY';
         const expiresAt = hasValidPeriodEnd
           ? new Date(periodEnd).toISOString()
           : isSubscriptionCurrentlyActive(existingSub)
             ? existingSub!.expiresAt
-            : computeNextExpiry(existingSub, PRO_DURATION_DAYS);
+            : computeNextExpiry(existingSub, matchedPlan?.durationDays || PRO_DURATION_DAYS);
 
         await upsertSubscription(spreadsheetId, saToken, existingSub, {
           email: eventEmail,
-          plan: 'PRO',
+          plan: nextPlanId,
           status: 'ACTIVE',
           gateway: 'POLAR',
           paymentRef: existingSub?.paymentRef || (refId ? `sub:${refId}` : ''),
-          amount: existingSub?.amount || (amount > 0 ? amount : pricing.usd),
+          amount: existingSub?.amount || (amount > 0 ? amount : matchedPlan?.priceUsd || pricing.usd),
           currency: existingSub?.currency || currency,
           expiresAt,
           updatedAt: new Date().toISOString(),
         });
-        res.status(200).json({ ok: true, activated: true, expiresAt });
+        res.status(200).json({ ok: true, activated: true, expiresAt, planId: nextPlanId });
         return;
       }
 
@@ -1067,7 +1487,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
 
         await upsertSubscription(spreadsheetId, saToken, existingSub, {
           email: eventEmail,
-          plan: nextState === 'EXPIRED' ? 'FREE' : 'PRO',
+          plan: nextState === 'EXPIRED' ? 'FREE' : (existingSub && isPaidPlanId(existingSub.plan) ? existingSub.plan : 'PRO_MONTHLY'),
           status: nextState,
           gateway: 'POLAR',
           paymentRef: refId || existingSub?.paymentRef || '',
@@ -1108,25 +1528,34 @@ export default async function handler(req: ReqLike, res: ResLike) {
   const body = parseJsonObject(rawBody);
   const uddoktaCfg = getUddoktaPayConfig();
   const polarCfg = getPolarConfig();
+  const creditPackMap = getPolarCreditPackProductIds();
 
   try {
     const saToken = await getServiceAccountAccessToken();
-    await ensureBillingTabs(spreadsheetId, saToken);
-    const isAdmin = await isCallerAdminInSheet(spreadsheetId, saToken, identity.email);
+    await ensureBillingTabs(spreadsheetId, saToken, pricing);
+    const [isAdmin, plans] = await Promise.all([
+      isCallerAdminInSheet(spreadsheetId, saToken, identity.email),
+      readPlans(spreadsheetId, saToken, pricing),
+    ]);
 
     if (action === 'status') {
-      const [subscriptions, payments] = await Promise.all([
+      const [subscriptions, payments, ledger] = await Promise.all([
         readSubscriptions(spreadsheetId, saToken),
         readPayments(spreadsheetId, saToken),
+        readWalletLedger(spreadsheetId, saToken),
       ]);
       const mine = subscriptions.find((s) => s.email === identity.email);
       const isActivePro = isSubscriptionCurrentlyActive(mine);
+      const activePlanId = isActivePro && mine ? mine.plan : 'FREE';
+      const activePlanObj =
+        plans.find((p) => p.planId === activePlanId) ||
+        (activePlanId === 'PRO' ? plans.find((p) => p.planId === 'PRO_MONTHLY') : undefined);
       const effectivePlan: PlanTier = isAdmin || isActivePro ? 'PRO' : 'FREE';
       const status: SubscriptionState = isActivePro
         ? 'ACTIVE'
         : mine?.status === 'CANCELLED'
           ? 'CANCELLED'
-          : mine && mine.plan === 'PRO'
+          : mine && isPaidPlanId(mine.plan)
             ? 'EXPIRED'
             : 'FREE';
 
@@ -1136,14 +1565,35 @@ export default async function handler(req: ReqLike, res: ResLike) {
         .slice(0, 25)
         .map(({ rowIndex: _r, ...rest }) => rest);
 
+      const balances = computeWalletBalances(ledger, identity.email);
+      const myLedger = ledger
+        .filter((w) => w.email === identity.email)
+        .reverse()
+        .slice(0, 25)
+        .map(({ rowIndex: _r, ...rest }) => rest);
+
+      const availableUsdPacks = USD_TOPUP_PACKS.filter((amt) => Boolean(creditPackMap[amt]));
+
       res.status(200).json({
         plan: isActivePro ? 'PRO' : 'FREE',
+        planId: isAdmin ? 'ADMIN' : activePlanId,
+        planName: isAdmin ? 'Admin (Full Access)' : activePlanObj?.name || (isActivePro ? 'Pro Monthly' : 'Free'),
         effectivePlan,
         isAdmin,
         status,
         gateway: mine?.gateway || '',
         expiresAt: mine?.expiresAt || '',
         pricing,
+        plans: plans.filter((p) => p.active).map(toPublicPlan),
+        wallet: {
+          bdt: balances.bdt,
+          usd: balances.usd,
+          ledger: myLedger,
+        },
+        creditPacks: {
+          bdt: BDT_TOPUP_PACKS,
+          usd: availableUsdPacks,
+        },
         gateways: {
           uddoktapay: Boolean(uddoktaCfg),
           polar: Boolean(polarCfg),
@@ -1159,6 +1609,11 @@ export default async function handler(req: ReqLike, res: ResLike) {
         return;
       }
       const gateway = String(body.gateway || '').trim().toUpperCase();
+      const targetPlan = resolvePlanById(plans, String(body.planId || 'PRO_MONTHLY'));
+      if (!targetPlan || !targetPlan.active || targetPlan.planId === 'FREE') {
+        res.status(400).json({ error: 'Selected plan is unavailable.' });
+        return;
+      }
       const origin = getSafeAppOrigin();
 
       if (gateway === 'UDDOKTAPAY') {
@@ -1179,10 +1634,11 @@ export default async function handler(req: ReqLike, res: ResLike) {
           body: JSON.stringify({
             full_name: identity.name,
             email: identity.email,
-            amount: String(pricing.bdt),
+            amount: String(targetPlan.priceBdt),
             metadata: {
               email: identity.email,
-              plan: 'PRO',
+              purpose: 'PLAN_PURCHASE',
+              plan_id: targetPlan.planId,
             },
             redirect_url: `${origin}/?billing=success&gateway=uddoktapay`,
             cancel_url: `${origin}/?billing=cancel&gateway=uddoktapay`,
@@ -1211,6 +1667,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
           });
           return;
         }
+        if (!targetPlan.polarProductId) {
+          res.status(400).json({
+            error: `No Polar Product ID is set for ${targetPlan.name} yet. Add it in the Plans sheet tab.`,
+          });
+          return;
+        }
         const polarRes = await fetch(`${polarCfg.apiBase}/checkouts/`, {
           method: 'POST',
           headers: {
@@ -1219,18 +1681,21 @@ export default async function handler(req: ReqLike, res: ResLike) {
             Authorization: `Bearer ${polarCfg.accessToken}`,
           },
           body: JSON.stringify({
-            products: [polarCfg.productId],
+            products: [targetPlan.polarProductId],
             success_url: `${origin}/?billing=success&gateway=polar&checkout_id={CHECKOUT_ID}`,
             customer_email: identity.email,
             metadata: {
               user_email: identity.email,
-              plan: 'PRO',
+              purpose: 'PLAN_PURCHASE',
+              plan_id: targetPlan.planId,
             },
           }),
         });
         const payload = (await polarRes.json().catch(() => ({}))) as {
           url?: string;
           detail?: string | Array<{ msg?: string }>;
+          error?: string;
+          error_description?: string;
         };
         const checkoutUrl = getSafeHttpsUrl(payload?.url);
         if (!polarRes.ok || !checkoutUrl) {
@@ -1238,7 +1703,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
             ? payload.detail.map((d) => d.msg).filter(Boolean).join(', ')
             : typeof payload?.detail === 'string'
               ? payload.detail
-              : 'Unable to start Polar checkout session.';
+              : payload?.error_description || payload?.error || 'Unable to start Polar checkout session.';
           res.status(502).json({ error: detail });
           return;
         }
@@ -1247,6 +1712,208 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
 
       res.status(400).json({ error: 'Select a valid payment gateway (UDDOKTAPAY or POLAR).' });
+      return;
+    }
+
+    if (action === 'create-topup') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      const gateway = String(body.gateway || '').trim().toUpperCase();
+      const amount = Math.round(Number(body.amount));
+      const origin = getSafeAppOrigin();
+
+      if (gateway === 'UDDOKTAPAY') {
+        if (!uddoktaCfg) {
+          res.status(503).json({
+            code: 'NOT_CONFIGURED',
+            error: 'UddoktaPay is not configured yet. Add UDDOKTAPAY_API_KEY and UDDOKTAPAY_BASE_URL in Vercel.',
+          });
+          return;
+        }
+        if (!BDT_TOPUP_PACKS.includes(amount)) {
+          res.status(400).json({ error: 'Choose a valid BDT top-up pack (৳500, ৳1,000, or ৳2,000).' });
+          return;
+        }
+        const checkoutRes = await fetch(`${uddoktaCfg.baseUrl}/api/checkout-v2`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'RT-UDDOKTAPAY-API-KEY': uddoktaCfg.apiKey,
+          },
+          body: JSON.stringify({
+            full_name: identity.name,
+            email: identity.email,
+            amount: String(amount),
+            metadata: {
+              email: identity.email,
+              purpose: 'WALLET_TOPUP',
+              amount_bdt: String(amount),
+            },
+            redirect_url: `${origin}/?billing=success&gateway=uddoktapay&purpose=topup`,
+            cancel_url: `${origin}/?billing=cancel&gateway=uddoktapay`,
+            webhook_url: `${origin}/api/billing?action=webhook-uddoktapay`,
+            return_type: 'GET',
+          }),
+        });
+        const payload = (await checkoutRes.json().catch(() => ({}))) as Record<string, unknown>;
+        const paymentUrl = getSafeHttpsUrl(String(payload.payment_url || ''));
+        if (!checkoutRes.ok || !paymentUrl) {
+          res.status(502).json({
+            error: String(payload.message || 'Unable to start BDT wallet top-up.'),
+          });
+          return;
+        }
+        res.status(200).json({ checkoutUrl: paymentUrl, gateway: 'UDDOKTAPAY' });
+        return;
+      }
+
+      if (gateway === 'POLAR') {
+        if (!polarCfg) {
+          res.status(503).json({
+            code: 'NOT_CONFIGURED',
+            error: 'Polar is not configured yet.',
+          });
+          return;
+        }
+        if (!USD_TOPUP_PACKS.includes(amount)) {
+          res.status(400).json({ error: 'Choose a valid USD credit pack ($5, $10, or $25).' });
+          return;
+        }
+        const packProductId = creditPackMap[amount];
+        if (!packProductId) {
+          res.status(400).json({
+            error: `The $${amount} Polar credit pack is not configured yet (set POLAR_CREDIT_${amount}_PRODUCT_ID in Vercel).`,
+          });
+          return;
+        }
+        const polarRes = await fetch(`${polarCfg.apiBase}/checkouts/`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${polarCfg.accessToken}`,
+          },
+          body: JSON.stringify({
+            products: [packProductId],
+            success_url: `${origin}/?billing=success&gateway=polar&purpose=topup&checkout_id={CHECKOUT_ID}`,
+            customer_email: identity.email,
+            metadata: {
+              user_email: identity.email,
+              purpose: 'WALLET_TOPUP',
+              credit_usd: String(amount),
+            },
+          }),
+        });
+        const payload = (await polarRes.json().catch(() => ({}))) as {
+          url?: string;
+          detail?: string | Array<{ msg?: string }>;
+          error?: string;
+          error_description?: string;
+        };
+        const checkoutUrl = getSafeHttpsUrl(payload?.url);
+        if (!polarRes.ok || !checkoutUrl) {
+          const detail = Array.isArray(payload?.detail)
+            ? payload.detail.map((d) => d.msg).filter(Boolean).join(', ')
+            : typeof payload?.detail === 'string'
+              ? payload.detail
+              : payload?.error_description || payload?.error || 'Unable to start Polar credit pack checkout.';
+          res.status(502).json({ error: detail });
+          return;
+        }
+        res.status(200).json({ checkoutUrl, gateway: 'POLAR' });
+        return;
+      }
+
+      res.status(400).json({ error: 'Select a valid top-up gateway (UDDOKTAPAY or POLAR).' });
+      return;
+    }
+
+    if (action === 'wallet-purchase') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      const currencyRaw = String(body.currency || '').trim().toUpperCase();
+      if (currencyRaw !== 'BDT' && currencyRaw !== 'USD') {
+        res.status(400).json({ error: 'Select BDT or USD wallet balance.' });
+        return;
+      }
+      const currency: WalletCurrency = currencyRaw;
+      const targetPlan = resolvePlanById(plans, String(body.planId || 'PRO_MONTHLY'));
+      if (!targetPlan || !targetPlan.active || targetPlan.planId === 'FREE') {
+        res.status(400).json({ error: 'Selected plan is unavailable.' });
+        return;
+      }
+      const price = currency === 'USD' ? targetPlan.priceUsd : targetPlan.priceBdt;
+      if (price <= 0) {
+        res.status(400).json({ error: 'This plan cannot be purchased with that currency.' });
+        return;
+      }
+
+      const [ledger, subscriptions, payments] = await Promise.all([
+        readWalletLedger(spreadsheetId, saToken),
+        readSubscriptions(spreadsheetId, saToken),
+        readPayments(spreadsheetId, saToken),
+      ]);
+      const balances = computeWalletBalances(ledger, identity.email);
+      const available = currency === 'USD' ? balances.usd : balances.bdt;
+      if (available < price) {
+        res.status(400).json({
+          error: `Insufficient ${currency} wallet balance (${currency === 'USD' ? `$${available}` : `৳${available}`} available, need ${currency === 'USD' ? `$${price}` : `৳${price}`}).`,
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const purchaseRef = generateId('WPAY');
+      const existingSub = subscriptions.find((s) => s.email === identity.email);
+      const expiresAt = computeNextExpiry(existingSub, targetPlan.durationDays || PRO_DURATION_DAYS);
+
+      await appendRow(spreadsheetId, saToken, TAB_WALLET_LEDGER, [
+        generateId('WLT'),
+        identity.email,
+        currency,
+        'PLAN_PURCHASE',
+        String(-price),
+        purchaseRef,
+        'WALLET',
+        `Purchased ${targetPlan.name} (${targetPlan.durationDays || PRO_DURATION_DAYS}d)`,
+        now,
+      ]);
+
+      await upsertSubscription(spreadsheetId, saToken, existingSub, {
+        email: identity.email,
+        plan: targetPlan.planId,
+        status: 'ACTIVE',
+        gateway: 'WALLET',
+        paymentRef: purchaseRef,
+        amount: price,
+        currency,
+        expiresAt,
+        updatedAt: now,
+      });
+
+      await recordOrUpdateCompletedPayment(spreadsheetId, saToken, payments, {
+        email: identity.email,
+        gateway: 'WALLET',
+        invoiceId: purchaseRef,
+        amount: price,
+        currency,
+        status: 'COMPLETED',
+        plan: targetPlan.planId,
+      });
+
+      res.status(200).json({
+        ok: true,
+        planId: targetPlan.planId,
+        expiresAt,
+        newBalance: roundMoney(available - price),
+        currency,
+        message: `${targetPlan.name} activated using your ${currency} wallet balance!`,
+      });
       return;
     }
 
@@ -1271,28 +1938,56 @@ export default async function handler(req: ReqLike, res: ResLike) {
         });
         return;
       }
-      if (verified.amount < pricing.bdt) {
-        res.status(400).json({ error: 'Payment amount does not match the Pro plan price.' });
-        return;
-      }
       if (verified.metadataEmail && verified.metadataEmail !== identity.email && !isAdmin) {
         res.status(403).json({ error: 'This payment belongs to a different account.' });
         return;
       }
+
+      if (verified.metadataPurpose === 'WALLET_TOPUP') {
+        if (verified.amount < 10) {
+          res.status(400).json({ error: 'Invalid top-up amount.' });
+          return;
+        }
+        const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
+          email: verified.metadataEmail || identity.email,
+          currency: 'BDT',
+          amount: verified.amount,
+          gateway: 'UDDOKTAPAY',
+          referenceId: verified.invoiceId,
+          note: `UddoktaPay BDT top-up (৳${verified.amount})`,
+        });
+        res.status(200).json({
+          ok: true,
+          purpose: 'WALLET_TOPUP',
+          ...credited,
+          message: credited.alreadyProcessed
+            ? 'This top-up was already added to your BDT wallet.'
+            : `৳${verified.amount} added to your BDT wallet balance!`,
+        });
+        return;
+      }
+
+      const targetPlan = resolvePlanById(plans, verified.metadataPlanId);
+      const minPrice = targetPlan?.priceBdt || pricing.bdt;
+      if (verified.amount < minPrice) {
+        res.status(400).json({ error: 'Payment amount does not match the selected plan price.' });
+        return;
+      }
       const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
         email: verified.metadataEmail || identity.email,
+        planId: targetPlan?.planId || 'PRO_MONTHLY',
         gateway: 'UDDOKTAPAY',
         invoiceId: verified.invoiceId,
         amount: verified.amount,
         currency: 'BDT',
-        days: PRO_DURATION_DAYS,
+        days: targetPlan?.durationDays || PRO_DURATION_DAYS,
       });
       res.status(200).json({
         ok: true,
         ...result,
         message: result.alreadyProcessed
-          ? 'This payment was already applied to your Pro plan.'
-          : 'Payment verified! Your Pro plan is now active.',
+          ? 'This payment was already applied to your plan.'
+          : `Payment verified! ${targetPlan?.name || 'Pro Monthly'} is now active.`,
       });
       return;
     }
@@ -1345,26 +2040,57 @@ export default async function handler(req: ReqLike, res: ResLike) {
         : pricing.usd;
       const currency = String(checkout.currency || 'USD').trim().toUpperCase();
       const orderId = String(checkout.order_id || '').trim();
+      const productId = String(checkout.product_id || '').trim();
       const invoiceId = orderId ? `order:${orderId}` : `checkout:${checkoutId}`;
       const alternateInvoiceIds = orderId
         ? [`checkout:${checkoutId}`, `order.paid:${orderId}`]
         : [];
+      const metaPurpose = String(meta.purpose || '').trim().toUpperCase();
+      const creditPackEntry = Object.entries(creditPackMap).find(([, pid]) => pid === productId);
+
+      if (metaPurpose === 'WALLET_TOPUP' || creditPackEntry) {
+        const topupAmount = amount > 0 ? amount : Number(creditPackEntry?.[0] || pricing.usd);
+        const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
+          email: checkoutEmail || identity.email,
+          currency: 'USD',
+          amount: topupAmount,
+          gateway: 'POLAR',
+          referenceId: invoiceId,
+          alternateReferenceIds: alternateInvoiceIds,
+          note: `Polar USD credit pack ($${topupAmount})`,
+        });
+        res.status(200).json({
+          ok: true,
+          purpose: 'WALLET_TOPUP',
+          ...credited,
+          message: credited.alreadyProcessed
+            ? 'This credit pack was already added to your USD wallet.'
+            : `$${topupAmount} added to your USD wallet balance!`,
+        });
+        return;
+      }
+
+      const matchedPlan =
+        plans.find((p) => productId && p.polarProductId === productId) ||
+        resolvePlanById(plans, String(meta.plan_id || meta.plan || ''));
+
       const result = await activateProFromVerifiedPayment(spreadsheetId, saToken, {
         email: checkoutEmail || identity.email,
+        planId: matchedPlan?.planId || 'PRO_MONTHLY',
         gateway: 'POLAR',
         invoiceId,
         alternateInvoiceIds,
         amount,
         currency,
-        days: PRO_DURATION_DAYS,
+        days: matchedPlan?.durationDays || PRO_DURATION_DAYS,
         preserveExistingActiveExpiry: true,
       });
       res.status(200).json({
         ok: true,
         ...result,
         message: result.alreadyProcessed
-          ? 'This payment was already applied to your Pro plan.'
-          : 'Polar payment verified! Your Pro plan is now active.',
+          ? 'This payment was already applied to your plan.'
+          : `Polar payment verified! ${matchedPlan?.name || 'Pro Monthly'} is now active.`,
       });
       return;
     }
@@ -1376,29 +2102,44 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
 
     if (action === 'admin-overview') {
-      const [subscriptions, payments] = await Promise.all([
+      const [subscriptions, payments, ledger] = await Promise.all([
         readSubscriptions(spreadsheetId, saToken),
         readPayments(spreadsheetId, saToken),
+        readWalletLedger(spreadsheetId, saToken),
       ]);
       const activeProUsers = subscriptions.filter((s) => isSubscriptionCurrentlyActive(s)).length;
       let revenueBdt = 0;
       let revenueUsd = 0;
       for (const p of payments) {
-        if (p.status !== 'COMPLETED') continue;
+        if (p.status !== 'COMPLETED' || p.gateway === 'WALLET') continue;
         if (p.currency === 'BDT') revenueBdt += p.amount;
         else if (p.currency === 'USD') revenueUsd += p.amount;
+      }
+      let totalWalletBdt = 0;
+      let totalWalletUsd = 0;
+      for (const w of ledger) {
+        if (w.currency === 'USD') totalWalletUsd += w.amount;
+        else totalWalletBdt += w.amount;
       }
       res.status(200).json({
         summary: {
           activeProUsers,
-          totalPayments: payments.filter((p) => p.status === 'COMPLETED').length,
-          revenueBdt: Math.round(revenueBdt * 100) / 100,
-          revenueUsd: Math.round(revenueUsd * 100) / 100,
+          totalPayments: payments.filter((p) => p.status === 'COMPLETED' && p.gateway !== 'WALLET').length,
+          revenueBdt: roundMoney(revenueBdt),
+          revenueUsd: roundMoney(revenueUsd),
+          totalWalletBdt: roundMoney(totalWalletBdt),
+          totalWalletUsd: roundMoney(totalWalletUsd),
         },
+        plans: plans.map(toPublicPlan),
         subscriptions: subscriptions
           .map(({ rowIndex: _r, ...rest }) => rest)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
         payments: payments
+          .slice()
+          .reverse()
+          .slice(0, 100)
+          .map(({ rowIndex: _r, ...rest }) => rest),
+        walletLedger: ledger
           .slice()
           .reverse()
           .slice(0, 100)
@@ -1413,8 +2154,15 @@ export default async function handler(req: ReqLike, res: ResLike) {
         return;
       }
       const targetEmail = normalizeEmail(body.email);
-      const targetPlan = String(body.plan || '').trim().toUpperCase() === 'PRO' ? 'PRO' : 'FREE';
-      const days = parsePositiveInt(String(body.days ?? 30), 30, 1, 3650);
+      const rawPlanInput = String(body.planId || body.plan || '').trim().toUpperCase();
+      const isFree = rawPlanInput === 'FREE' || !rawPlanInput;
+      const targetPlanObj = isFree ? undefined : resolvePlanById(plans, rawPlanInput);
+      const days = parsePositiveInt(
+        String(body.days ?? targetPlanObj?.durationDays ?? 30),
+        targetPlanObj?.durationDays || 30,
+        1,
+        3650
+      );
       if (!isValidEmail(targetEmail)) {
         res.status(400).json({ error: 'Enter a valid user Google email.' });
         return;
@@ -1426,11 +2174,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const existing = subscriptions.find((s) => s.email === targetEmail);
       const now = new Date().toISOString();
 
-      if (targetPlan === 'PRO') {
+      if (!isFree) {
+        const finalPlanId = targetPlanObj?.planId || 'PRO_MONTHLY';
         const expiresAt = computeNextExpiry(existing, days);
         await upsertSubscription(spreadsheetId, saToken, existing, {
           email: targetEmail,
-          plan: 'PRO',
+          plan: finalPlanId,
           status: 'ACTIVE',
           gateway: 'ADMIN',
           paymentRef: `ADMIN-${identity.email}`,
@@ -1446,11 +2195,11 @@ export default async function handler(req: ReqLike, res: ResLike) {
           amount: 0,
           currency: 'BDT',
           status: 'COMPLETED',
-          plan: `PRO (${days}d)`,
+          plan: `${finalPlanId} (${days}d)`,
         });
         res.status(200).json({
           ok: true,
-          message: `Granted Pro plan to ${targetEmail} for ${days} days.`,
+          message: `Granted ${targetPlanObj?.name || finalPlanId} to ${targetEmail} for ${days} days.`,
           expiresAt,
         });
         return;
@@ -1470,6 +2219,55 @@ export default async function handler(req: ReqLike, res: ResLike) {
       res.status(200).json({
         ok: true,
         message: `Updated ${targetEmail} back to the Free plan.`,
+      });
+      return;
+    }
+
+    if (action === 'admin-adjust-wallet') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      const targetEmail = normalizeEmail(body.email);
+      const currencyRaw = String(body.currency || '').trim().toUpperCase();
+      const amount = roundMoney(Number(body.amount));
+      const note = String(body.note || '').trim().slice(0, 120) || `Admin adjustment by ${identity.email}`;
+      if (!isValidEmail(targetEmail)) {
+        res.status(400).json({ error: 'Enter a valid user Google email.' });
+        return;
+      }
+      if (currencyRaw !== 'BDT' && currencyRaw !== 'USD') {
+        res.status(400).json({ error: 'Currency must be BDT or USD.' });
+        return;
+      }
+      if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) {
+        res.status(400).json({ error: 'Enter a valid non-zero adjustment amount.' });
+        return;
+      }
+      const ledger = await readWalletLedger(spreadsheetId, saToken);
+      const balances = computeWalletBalances(ledger, targetEmail);
+      const currentBal = currencyRaw === 'USD' ? balances.usd : balances.bdt;
+      const nextBal = roundMoney(currentBal + amount);
+      if (nextBal < 0) {
+        res.status(400).json({ error: 'Adjustment would make the user wallet balance negative.' });
+        return;
+      }
+      await appendRow(spreadsheetId, saToken, TAB_WALLET_LEDGER, [
+        generateId('WLT'),
+        targetEmail,
+        currencyRaw,
+        'ADMIN_ADJUST',
+        String(amount),
+        generateId('ADJ'),
+        'ADMIN',
+        note,
+        new Date().toISOString(),
+      ]);
+      res.status(200).json({
+        ok: true,
+        newBalance: nextBal,
+        currency: currencyRaw,
+        message: `Updated ${targetEmail} ${currencyRaw} wallet to ${currencyRaw === 'USD' ? `$${nextBal}` : `৳${nextBal}`}.`,
       });
       return;
     }

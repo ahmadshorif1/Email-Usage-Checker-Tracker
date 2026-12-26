@@ -1,5 +1,5 @@
 import { getFirebaseIdToken } from './googleAuth';
-import { AdminBillingOverview, BillingGateway, BillingStatus } from '../types';
+import { AdminBillingOverview, BillingGateway, BillingStatus, WalletCurrency } from '../types';
 
 export class BillingApiError extends Error {
   code?: string;
@@ -54,34 +54,62 @@ export function apiGetBillingStatus(): Promise<BillingStatus> {
 }
 
 export function apiCreateCheckout(
-  gateway: Exclude<BillingGateway, 'ADMIN'>
+  gateway: Exclude<BillingGateway, 'ADMIN' | 'WALLET'>,
+  planId?: string
 ): Promise<{ checkoutUrl: string; gateway: string }> {
   return callBillingApi('create-checkout', {
     method: 'POST',
-    body: { gateway },
+    body: { gateway, ...(planId ? { planId } : {}) },
   });
 }
 
-export function apiVerifyUddoktaPay(invoiceId: string): Promise<{
+export function apiCreateTopup(
+  gateway: Exclude<BillingGateway, 'ADMIN' | 'WALLET'>,
+  amount: number
+): Promise<{ checkoutUrl: string; gateway: string }> {
+  return callBillingApi('create-topup', {
+    method: 'POST',
+    body: { gateway, amount },
+  });
+}
+
+export function apiWalletPurchase(
+  planId: string,
+  currency: WalletCurrency
+): Promise<{
   ok: boolean;
-  activated: boolean;
-  alreadyProcessed: boolean;
+  planId: string;
   expiresAt: string;
+  newBalance: number;
+  currency: WalletCurrency;
   message: string;
 }> {
+  return callBillingApi('wallet-purchase', {
+    method: 'POST',
+    body: { planId, currency },
+  });
+}
+
+export interface VerifyPaymentResponse {
+  ok: boolean;
+  purpose?: string;
+  activated?: boolean;
+  credited?: boolean;
+  alreadyProcessed: boolean;
+  expiresAt?: string;
+  balance?: number;
+  planId?: string;
+  message: string;
+}
+
+export function apiVerifyUddoktaPay(invoiceId: string): Promise<VerifyPaymentResponse> {
   return callBillingApi('verify-uddoktapay', {
     method: 'POST',
     body: { invoiceId },
   });
 }
 
-export function apiVerifyPolar(checkoutId: string): Promise<{
-  ok: boolean;
-  activated: boolean;
-  alreadyProcessed: boolean;
-  expiresAt: string;
-  message: string;
-}> {
+export function apiVerifyPolar(checkoutId: string): Promise<VerifyPaymentResponse> {
   return callBillingApi('verify-polar', {
     method: 'POST',
     body: { checkoutId },
@@ -94,10 +122,23 @@ export function apiGetAdminBillingOverview(): Promise<AdminBillingOverview> {
 
 export function apiAdminSetPlan(payload: {
   email: string;
-  plan: 'FREE' | 'PRO';
+  plan: string;
+  planId?: string;
   days?: number;
 }): Promise<{ ok: boolean; message: string; expiresAt?: string }> {
   return callBillingApi('admin-set-plan', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function apiAdminAdjustWallet(payload: {
+  email: string;
+  currency: WalletCurrency;
+  amount: number;
+  note?: string;
+}): Promise<{ ok: boolean; newBalance: number; currency: WalletCurrency; message: string }> {
+  return callBillingApi('admin-adjust-wallet', {
     method: 'POST',
     body: payload,
   });

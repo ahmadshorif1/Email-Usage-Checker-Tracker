@@ -260,7 +260,9 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
       const plan = String(r[1] ?? '').trim().toUpperCase();
       const status = String(r[2] ?? '').trim().toUpperCase();
       const expMs = new Date(String(r[7] ?? '').trim()).getTime();
-      if (plan === 'PRO' && status === 'ACTIVE' && Number.isFinite(expMs) && expMs > nowMs) {
+      const isPaidPlan =
+        plan === 'PRO' || plan.startsWith('PRO_') || plan.startsWith('BUSINESS_');
+      if (isPaidPlan && status === 'ACTIVE' && Number.isFinite(expMs) && expMs > nowMs) {
         return true;
       }
     }

@@ -145,8 +145,41 @@ export interface ConfirmationState {
 }
 
 export type PlanTier = 'FREE' | 'PRO';
-export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'ADMIN';
+export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN';
 export type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+export type WalletCurrency = 'BDT' | 'USD';
+export type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST';
+
+export interface PlanConfig {
+  planId: string;
+  name: string;
+  priceBdt: number;
+  priceUsd: number;
+  durationDays: number;
+  mailboxLimit: number | 'UNLIMITED';
+  allowPrivate: boolean;
+  allowCsv: boolean;
+  hasPolarProduct: boolean;
+  active: boolean;
+}
+
+export interface WalletLedgerItem {
+  entryId: string;
+  email: string;
+  currency: WalletCurrency;
+  type: WalletEntryType;
+  amount: number;
+  referenceId: string;
+  gateway: BillingGateway;
+  note: string;
+  createdAt: string;
+}
+
+export interface WalletStatus {
+  bdt: number;
+  usd: number;
+  ledger: WalletLedgerItem[];
+}
 
 export interface PaymentItem {
   paymentId: string;
@@ -163,7 +196,7 @@ export interface PaymentItem {
 
 export interface SubscriptionItem {
   email: string;
-  plan: PlanTier;
+  plan: string;
   status: SubscriptionState;
   gateway: BillingGateway | '';
   paymentRef: string;
@@ -181,12 +214,20 @@ export interface BillingPricing {
 
 export interface BillingStatus {
   plan: PlanTier;
+  planId: string;
+  planName: string;
   effectivePlan: PlanTier;
   isAdmin: boolean;
   status: SubscriptionState;
   gateway: BillingGateway | '';
   expiresAt: string;
   pricing: BillingPricing;
+  plans: PlanConfig[];
+  wallet: WalletStatus;
+  creditPacks: {
+    bdt: number[];
+    usd: number[];
+  };
   gateways: {
     uddoktapay: boolean;
     polar: boolean;
@@ -200,8 +241,12 @@ export interface AdminBillingOverview {
     totalPayments: number;
     revenueBdt: number;
     revenueUsd: number;
+    totalWalletBdt: number;
+    totalWalletUsd: number;
   };
+  plans: PlanConfig[];
   subscriptions: SubscriptionItem[];
   payments: PaymentItem[];
+  walletLedger: WalletLedgerItem[];
 }
 
