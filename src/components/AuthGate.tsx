@@ -34,18 +34,10 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
-              alt="NewMail.store — Email Usage Checker & Tracker logo"
-              className="h-11 w-auto shrink-0 rounded-lg object-contain bg-white"
+              src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+              alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
+              className="h-12 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
-            <div className="min-w-0">
-              <span className="block truncate text-base font-bold leading-tight tracking-tight text-slate-900">
-                NewMail.store
-              </span>
-              <span className="block truncate text-xs leading-tight text-slate-500">
-                Email Checker, Team Tracker &amp; OTP Inbox
-              </span>
-            </div>
           </div>
           <nav className="hidden items-center gap-5 text-xs font-medium text-slate-600 sm:flex whitespace-nowrap">
             <a href="#features" className="hover:text-blue-700">Features</a>
@@ -554,18 +546,10 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
-              alt="NewMail.store — Email Usage Checker & Tracker logo"
-              className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
+              src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+              alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
+              className="h-11 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
-            <div className="min-w-0">
-              <span className="block truncate text-base font-bold leading-tight tracking-tight text-slate-900">
-                NewMail.store
-              </span>
-              <span className="block truncate text-xs leading-tight text-slate-500">
-                Email Usage Checker &amp; Tracker
-              </span>
-            </div>
           </div>
           <div className="flex items-center gap-4">
             <div className="hidden text-right sm:block">
@@ -689,8 +673,8 @@ export const SessionReconnectScreen: React.FC<SessionReconnectProps> = ({
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8">
         <div className="flex items-center gap-3">
           <img
-            src="/assets/aistudio/email_usage_checker_tracker_otp_logo_3e4a445b.jpg"
-            alt="NewMail.store — Email Usage Checker & Tracker logo"
+            src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+            alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
             className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
           />
           <div>
