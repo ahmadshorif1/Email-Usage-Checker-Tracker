@@ -43,107 +43,114 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 NewMail.store
               </span>
               <span className="block truncate text-xs leading-tight text-slate-500">
-                Email Usage Checker &amp; Tracker
+                Email Checker, Team Tracker &amp; OTP Inbox
               </span>
             </div>
           </div>
-          <span className="text-xs font-medium text-slate-500 hidden sm:inline whitespace-nowrap">
-            Email Registry &amp; OTP Workspace
-          </span>
+          <nav className="hidden items-center gap-5 text-xs font-medium text-slate-600 sm:flex whitespace-nowrap">
+            <a href="#features" className="hover:text-blue-700">Features</a>
+            <a href="#pricing" className="hover:text-blue-700">Pricing</a>
+            <a href="#safety" className="hover:text-blue-700">Safety</a>
+            <a href="#faq" className="hover:text-blue-700">FAQ</a>
+          </nav>
         </div>
       </header>
 
       <main className="flex-1">
+        {/* Hero */}
         <div className="mx-auto flex w-full max-w-6xl items-center px-6 py-12 lg:py-16">
           <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
-          <div className="flex flex-col justify-center lg:col-span-7">
-            <p className="text-sm font-semibold text-blue-700">
-              Email Usage Checker &amp; Tracker
-            </p>
-            <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
-              Smart Email Management. Track Every Usage. Receive OTPs Instantly.
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
-              Sign in with one click using Google—no Sheets permission required. Verify whether an email is already registered in a sector, track daily team progress, and manage <span className="font-mono text-sm text-slate-800">@newmail.store</span> &amp; disposable OTP inboxes in one private workspace.
-            </p>
-
-            {notice && (
-              <div className="mt-6 flex max-w-xl items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-                <span>{notice}</span>
-              </div>
-            )}
-
-            <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <GoogleSignInButton
-                onClick={onSignIn}
-                disabled={isSigningIn}
-                label={isSigningIn ? 'Signing in...' : 'Sign in with Google'}
-              />
-              <p className="text-xs text-slate-500">
-                One-click Google sign-in — no Google Sheets permission needed.
+            <div className="flex flex-col justify-center lg:col-span-7">
+              <p className="text-sm font-semibold text-blue-700">
+                Independent Team Platform · newmail.store
               </p>
-            </div>
+              <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
+                Check Email Usage. Track Team Hours. Receive OTP Codes Instantly.
+              </h1>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
+                NewMail.store helps teams prevent duplicate email registrations by sector, track daily work hours and detailed member activity, and read receive-only verification codes from <span className="font-mono text-sm text-slate-800">@newmail.store</span> or free disposable temp mail — all in one private workspace.
+              </p>
 
-            <div className="mt-10 grid max-w-xl grid-cols-1 gap-6 border-t border-slate-200 pt-8 sm:grid-cols-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Per-Sector Rules</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Prevents duplicate email-sector pairs while allowing reuse across separate sectors.
-                </p>
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Private Sheet Sync</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Powered privately by a server-connected Google Sheet—regular users never need Sheet edit access.
-                </p>
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Built-in OTP Inboxes</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Create <span className="font-mono">@newmail.store</span> addresses or use free disposable mail with instant OTP detection.
-                </p>
-              </div>
-            </div>
-          </div>
+              {notice && (
+                <div className="mt-6 flex max-w-xl items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                  <span>{notice}</span>
+                </div>
+              )}
 
-          <div className="lg:col-span-5">
-            <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Private Database Ready
-                </h2>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Connected securely through the server backend to <span className="font-mono text-xs font-medium text-slate-900">Email_Usage_Checker_DB</span> with six structured worksheets:
+              <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                <GoogleSignInButton
+                  onClick={onSignIn}
+                  disabled={isSigningIn}
+                  label={isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+                />
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Standard Google Sign-In only — we never read your personal Gmail or Drive files.
                 </p>
-                <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
-                  {[
-                    { name: 'Users', desc: 'Accounts, roles, active/inactive status, and last login' },
-                    { name: 'Sectors', desc: 'Facebook, YouTube, Fiverr, Google Account, and custom categories' },
-                    { name: 'Email_Records', desc: 'Normalized email + sector registry with notes & archiving' },
-                    { name: 'Daily_Stats', desc: 'Daily new registrations and duplicate counts per worker' },
-                    { name: 'Activity_Logs', desc: 'Full audit trail of checks, registrations, edits, and admin actions' },
-                    { name: 'Settings', desc: 'App preferences and admin-controlled Sheet visibility' },
-                  ].map((sheet) => (
-                    <li key={sheet.name} className="flex items-start justify-between gap-4 py-3">
-                      <span className="font-mono text-xs font-semibold text-slate-900">
-                        {sheet.name}
-                      </span>
-                      <span className="text-right text-xs text-slate-500">{sheet.desc}</span>
-                    </li>
-                  ))}
-                </ul>
               </div>
 
-              <div className="mt-6 flex items-center gap-2 text-xs text-slate-500">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                <span>Database credentials stay server-side. Raw Sheet links remain private unless shared by an admin.</span>
+              <div className="mt-10 grid max-w-xl grid-cols-1 gap-6 border-t border-slate-200 pt-8 sm:grid-cols-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Per-Sector Registry</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Blocks duplicate email-sector entries while permitting reuse across separate categories.
+                  </p>
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Team Time Tracking</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Tracks shift start/end times, total active duration, and member-level activity history.
+                  </p>
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Receive-Only OTP</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Clean <span className="font-mono">@newmail.store</span> &amp; free temp mail inboxes built strictly for reading verification codes.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
+
+            <div className="lg:col-span-5">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    How NewMail.store Is Built
+                  </h2>
+                  <p className="mt-1.5 text-sm text-slate-600">
+                    Your workspace runs securely on a server-managed backend with structured audit &amp; billing records:
+                  </p>
+                  <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
+                    {[
+                      { name: 'Email & Sectors', desc: 'Normalized duplicate checker, notes, and archiving' },
+                      { name: 'OTP Inboxes', desc: 'Separate @newmail.store and free Guerrilla temp mail views' },
+                      { name: 'Daily Work & Time', desc: 'Worker counts, live shift hours, and detailed action history' },
+                      { name: 'Team Seats', desc: 'Business owners share Pro access with 5 or 10 Gmail seats' },
+                      { name: 'Verified Billing', desc: 'Polar.sh (USD) & UddoktaPay (BDT) server-verified checkout' },
+                      { name: 'Prepaid Credits', desc: 'Optional non-withdrawable wallet credits for 1-click renewal' },
+                    ].map((row) => (
+                      <li key={row.name} className="flex items-start justify-between gap-4 py-3">
+                        <span className="text-xs font-semibold text-slate-900 whitespace-nowrap">
+                          {row.name}
+                        </span>
+                        <span className="text-right text-xs text-slate-500">{row.desc}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-6 flex items-start gap-2 text-xs text-slate-500">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                  <span>
+                    Independent platform operated at <strong className="text-slate-700">newmail.store</strong> (separate from newmail.com &amp; newmail.net).
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
+        {/* Features */}
         <section
           id="features"
           aria-labelledby="features-heading"
@@ -158,7 +165,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 Everything Your Team Needs for Clean Email Operations
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                NewMail.store &mdash; your Email Usage Checker &amp; Tracker &mdash; combines duplicate-free email tracking, daily work reporting, and live verification inboxes inside a single fast, role-controlled workspace.
+                Built specifically for operational teams that need reliable duplicate checks, transparent time tracking, and instant receive-only OTP verification.
               </p>
             </div>
 
@@ -168,37 +175,37 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   icon: ShieldCheck,
                   title: 'Instant Duplicate Detection',
                   description:
-                    'Check normalized email-and-sector pairs in seconds before registration to stop accidental double entries. Archived records stay reserved too.',
+                    'Check normalized email-and-sector pairs before registration to prevent accidental double entries. Archived records stay reserved too.',
                 },
                 {
                   icon: Mail,
                   title: '@newmail.store Team Inbox',
                   description:
-                    'Create unlimited real @newmail.store addresses, organize with My, Team, and Favorites tabs, mark private mailboxes, and auto-refresh every 20 seconds.',
+                    'Create real receive-only @newmail.store addresses with My, Team, and Favorites tabs, private mailbox locks, and auto-refresh OTP extraction.',
                 },
                 {
                   icon: Inbox,
-                  title: 'Free Temp Mail & OTP Grabber',
+                  title: 'Free Temp Mail (Guerrilla Mail)',
                   description:
-                    'Spin up instant free disposable addresses right inside the workspace with one-click OTP code extraction and copy.',
+                    'Generate instant free disposable addresses in a dedicated tab for quick sign-up verification codes—no mailbox password required.',
                 },
                 {
                   icon: BarChart3,
-                  title: 'Daily Work Reports',
+                  title: 'Work Hours & Activity Tracking',
                   description:
-                    'Monitor daily registered emails, duplicate attempts, and totals by team member with month filters and CSV export.',
+                    'Business & Agency owners can monitor member shift windows (start to end time), active duration, daily totals, and full action history with CSV export.',
                 },
                 {
                   icon: Database,
                   title: 'Records Search & Archiving',
                   description:
-                    'Filter and search all registered email-sector pairs, edit notes, archive or restore entries, and export clean CSV backups.',
+                    'Filter and search every registered email-sector pair, edit notes, archive or restore entries, and export formula-safe CSV backups.',
                 },
                 {
                   icon: Lock,
-                  title: 'Admin-Only Sheet Privacy',
+                  title: 'Role-Controlled Privacy',
                   description:
-                    'Regular users work safely without touching or requesting the raw Google Sheet. Only an administrator can explicitly share the Sheet link with selected users from Settings.',
+                    'Your workspace database remains private on the server. Administrators control roles, custom domain assignments, and explicit visibility.',
                 },
               ].map(({ icon: Icon, title, description }) => (
                 <article
@@ -218,6 +225,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           </div>
         </section>
 
+        {/* How It Works */}
         <section
           aria-labelledby="how-it-works-heading"
           className="border-t border-slate-200 bg-slate-50 px-6 py-14"
@@ -235,19 +243,19 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   step: '01',
                   title: 'Sign in with Google',
                   description:
-                    'Authenticate with one click using any Google account—no sensitive Google Sheets OAuth prompt, no scary warning screens, and no hourly reconnect pop-ups.',
+                    'Authenticate securely with standard Google Sign-In. NewMail.store only verifies your email address and display name—never your personal inbox or Drive files.',
                 },
                 {
                   step: '02',
-                  title: 'Check, Register & Grab OTPs',
+                  title: 'Check, Register & Read OTPs',
                   description:
-                    'Select a sector, verify availability, save clean records to the private central database, and receive verification codes via @newmail.store or free temp mail.',
+                    'Select a sector, verify availability, save clean records to the private central database, and receive verification codes in separate @newmail.store or free temp mail views.',
                 },
                 {
                   step: '03',
-                  title: 'Report & Control Privacy',
+                  title: 'Manage Team & Reports',
                   description:
-                    'Track daily team output, export CSV summaries, review activity logs, and manage user roles or private Sheet sharing directly from Admin Settings.',
+                    'Review daily output, invite team seats on Business plans, track active work hours and activity history, and export clean CSV summaries anytime.',
                 },
               ].map((item) => (
                 <div
@@ -269,7 +277,155 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           </div>
         </section>
 
+        {/* Transparent Plans & Pricing */}
         <section
+          id="pricing"
+          aria-labelledby="pricing-heading"
+          className="border-t border-slate-200 bg-white px-6 py-14"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="max-w-2xl">
+              <h2
+                id="pricing-heading"
+                className="text-2xl font-bold tracking-tight text-slate-900"
+              >
+                Transparent Plans &amp; Pricing
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Pay securely via <strong>Polar.sh</strong> (international cards, Apple Pay, Google Pay in USD) or <strong>UddoktaPay</strong> (bKash, Nagad, Rocket &amp; cards in BDT). No hidden fees.
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  name: 'Free',
+                  priceUsd: '$0',
+                  priceBdt: '৳0 / month',
+                  badge: 'Starter',
+                  highlight: false,
+                  items: [
+                    'Email duplicate checking',
+                    'Free Temp Mail (Guerrilla)',
+                    'Up to 5 @newmail.store addresses',
+                    'Daily work dashboard',
+                  ],
+                },
+                {
+                  name: 'Pro Monthly',
+                  priceUsd: '$5',
+                  priceBdt: '৳500 / month',
+                  badge: 'Popular',
+                  highlight: true,
+                  items: [
+                    'Unlimited @newmail.store mailboxes',
+                    'Private locked inboxes',
+                    'Full team reports & CSV export',
+                    'Server-verified 30-day renewal',
+                  ],
+                },
+                {
+                  name: 'Business (Monthly)',
+                  priceUsd: '$12',
+                  priceBdt: '৳999 / month',
+                  badge: '5 Seats',
+                  highlight: false,
+                  items: [
+                    'Everything in Pro',
+                    'Up to 5 team member seats',
+                    'Work-hour & activity tracking',
+                    'In-app Priority Support tickets',
+                  ],
+                },
+                {
+                  name: 'Business (Yearly)',
+                  priceUsd: '$120',
+                  priceBdt: '৳9,999 / year',
+                  badge: '10 Seats',
+                  highlight: false,
+                  items: [
+                    'Everything in Pro',
+                    'Up to 10 team member seats',
+                    'Work-hour & activity tracking',
+                    'In-app Priority Support tickets',
+                  ],
+                },
+              ].map((plan) => (
+                <article
+                  key={plan.name}
+                  className={`flex flex-col rounded-xl p-5 ${
+                    plan.highlight
+                      ? 'border-2 border-blue-700 bg-white'
+                      : 'border border-slate-200 bg-slate-50/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">{plan.name}</h3>
+                    <span
+                      className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                        plan.highlight
+                          ? 'border-blue-200 bg-blue-50 text-blue-800'
+                          : 'border-slate-200 bg-white text-slate-600'
+                      }`}
+                    >
+                      {plan.badge}
+                    </span>
+                  </div>
+                  <div className="mt-4 border-b border-slate-200 pb-4">
+                    <span className="text-2xl font-bold text-slate-900 tabular-nums">{plan.priceUsd}</span>
+                    <span className="ml-1.5 text-xs text-slate-500">USD · {plan.priceBdt}</span>
+                  </div>
+                  <ul className="mt-4 flex-1 space-y-2 text-xs text-slate-700">
+                    {plan.items.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-700" aria-hidden="true" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Important Safety Notice */}
+        <section
+          id="safety"
+          aria-labelledby="safety-heading"
+          className="border-t border-slate-200 bg-slate-50 px-6 py-12"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-6">
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" aria-hidden="true" />
+                <div className="space-y-2">
+                  <h2 id="safety-heading" className="text-base font-bold text-slate-900">
+                    Important Safety &amp; Usage Guidelines
+                  </h2>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-700">
+                    <li>
+                      <strong>Receive-Only Verification Inboxes:</strong> <span className="font-mono">@newmail.store</span> and Free Temp Mail are built strictly for receiving OTPs and verification codes. Outbound email sending and file attachments are not supported.
+                    </li>
+                    <li>
+                      <strong>Never Use for Sensitive Accounts:</strong> Do not use disposable or temporary inboxes for banking, payment gateways, legal/tax records, or permanent personal accounts.
+                    </li>
+                    <li>
+                      <strong>Prepaid Wallet Credits:</strong> Optional BDT and USD prepaid credits are software credits redeemable solely for NewMail.store plans—they are non-withdrawable, non-transferable, and have no cash value.
+                    </li>
+                    <li>
+                      <strong>Payment Security:</strong> NewMail.store never sees or stores your card numbers, bKash PIN, or Nagad PIN. All transactions are verified server-side via <strong>Polar.sh</strong> or <strong>UddoktaPay</strong>.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section
+          id="faq"
           aria-labelledby="faq-heading"
           className="border-t border-slate-200 bg-white px-6 py-14"
         >
@@ -283,28 +439,28 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               {[
                 {
-                  q: 'What is NewMail.store?',
-                  a: 'NewMail.store (Email Usage Checker & Tracker) is a centralized team web app to verify whether an email address has already been used for a specific sector, track daily work, prevent duplicates, and read OTP verification emails.',
+                  q: 'What is NewMail.store? Is it related to newmail.com?',
+                  a: 'NewMail.store is an independent email usage checker, team tracker, and receive-only OTP inbox workspace operated at newmail.store. It is not affiliated with newmail.com or newmail.net.',
                 },
                 {
-                  q: 'Do I need to grant Google Sheets permission to log in?',
-                  a: 'No. Sign-in uses standard Google authentication only. All database reads and writes run safely through the private server backend.',
+                  q: 'Does signing in give access to my Gmail or Google Drive?',
+                  a: 'No. Sign-in uses standard Google authentication solely to verify your identity. NewMail.store never requests access to your personal emails, contacts, or Google Drive files.',
                 },
                 {
                   q: 'Can the same email be used in different sectors?',
-                  a: 'Yes. Duplicate protection is scoped per sector, so one email can be registered across multiple separate sectors while blocking duplicates in the same sector.',
+                  a: 'Yes. Duplicate protection is scoped per sector, so one email address can be registered across separate sectors while preventing duplicates within the same sector.',
                 },
                 {
-                  q: 'How do @newmail.store and Free Temp Mail work?',
-                  a: 'You can create unlimited @newmail.store addresses (shared with your team, saved as favorites, or locked private) or generate free disposable addresses—both with instant OTP detection.',
+                  q: 'How do Business team seats and work-hour tracking work?',
+                  a: 'Business Monthly includes 5 team seats and Yearly includes 10 seats. Owners invite members by Gmail, who automatically inherit Pro & private mailbox access. Owners can monitor shift start/end times, active duration, and detailed activity logs.',
                 },
                 {
-                  q: 'Where is team data stored, and can users access the Google Sheet?',
-                  a: 'All data stays in the administrator’s private Google Sheets database (Email_Usage_Checker_DB). Regular users cannot view or request the raw spreadsheet link.',
+                  q: 'Which payment methods are supported?',
+                  a: 'International customers can pay in USD via Polar.sh (cards, Apple Pay, Google Pay). Customers in Bangladesh can pay in BDT via UddoktaPay (bKash, Nagad, Rocket, cards) or renew in one click using prepaid wallet credits.',
                 },
                 {
-                  q: 'Who can access the workspace and share the Sheet?',
-                  a: 'New Google users start as active standard users automatically (admins can deactivate accounts anytime). Only an administrator can choose to share the Sheet link button with a specific user from the Admin Panel.',
+                  q: 'How do I contact support or request a refund?',
+                  a: 'Business / Agency teams can open Priority Support tickets directly inside the app. Anyone can also email the administrator at ahmadshorif00001@gmail.com for support or billing assistance within 7 days of a duplicate/failed charge.',
                 },
               ].map((item) => (
                 <div
@@ -320,17 +476,30 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white px-6 py-4">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-xs text-slate-500 sm:flex-row">
-          <span>NewMail.store &middot; Email Usage Checker &amp; Tracker</span>
-          <div className="flex items-center gap-4">
+      <footer className="border-t border-slate-200 bg-slate-50 px-6 py-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 text-xs text-slate-500 md:flex-row md:items-center">
+          <div className="space-y-1">
+            <p className="font-semibold text-slate-800">
+              NewMail.store &middot; Email Usage Checker, Team Tracker &amp; OTP Inbox
+            </p>
+            <p>
+              Payments secured by Polar.sh (USD) &amp; UddoktaPay (BDT) &middot; Support:{' '}
+              <a
+                href="mailto:ahmadshorif00001@gmail.com"
+                className="font-medium text-blue-700 hover:underline"
+              >
+                ahmadshorif00001@gmail.com
+              </a>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
             <a
               href="/privacy-policy.html"
               className="font-medium text-slate-600 transition-colors hover:text-blue-700 hover:underline whitespace-nowrap"
             >
               Privacy Policy
             </a>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">&middot;</span>
             <a
               href="/terms-of-service.html"
               className="font-medium text-slate-600 transition-colors hover:text-blue-700 hover:underline whitespace-nowrap"
