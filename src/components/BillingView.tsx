@@ -124,6 +124,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   const onStatusChangeRef = useRef(onStatusChange);
   onStatusChangeRef.current = onStatusChange;
+  const processedReturnRef = useRef<Set<string>>(new Set());
 
   const loadBilling = useCallback(
     async (silent = false) => {
@@ -184,6 +185,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
     if (billingFlag === 'success') {
       const successTitle = (isTopup: boolean) =>
         isTopup ? 'Wallet Credited' : 'Plan Activated';
+      const returnKey = `${gateway}:${purpose}:${invoiceId || checkoutId || 'none'}`;
+      if (processedReturnRef.current.has(returnKey)) return;
+      processedReturnRef.current.add(returnKey);
+      // Clear URL query params immediately so re-renders or StrictMode cannot fire verify twice.
+      cleanUrl();
 
       if (gateway === 'uddoktapay' && invoiceId) {
         setIsVerifyingReturn(true);
@@ -202,7 +208,6 @@ export const BillingView: React.FC<BillingViewProps> = ({
           })
           .finally(() => {
             setIsVerifyingReturn(false);
-            cleanUrl();
           });
       } else if (gateway === 'polar' && checkoutId) {
         setIsVerifyingReturn(true);
@@ -221,10 +226,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
           })
           .finally(() => {
             setIsVerifyingReturn(false);
-            cleanUrl();
           });
       } else {
-        cleanUrl();
         onNotify(
           'info',
           'Payment Received',

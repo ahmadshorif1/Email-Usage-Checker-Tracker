@@ -106,7 +106,7 @@ type PlanTier = 'FREE' | 'PRO';
 type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN';
 type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 type WalletCurrency = 'BDT' | 'USD';
-type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST';
+type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST' | 'DUPLICATE_IGNORED';
 
 interface PlanRow {
   planId: string;
@@ -548,6 +548,109 @@ function getPolarCreditPackProductIds(): Record<number, string> {
   return out;
 }
 
+function parseCentsField(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+function extractPolarAmounts(
+  obj: Record<string, unknown>,
+  fallbackUsd: number
+): { preTaxAmount: number; taxAmount: number; totalAmount: number } {
+  const subtotalCents = parseCentsField(obj.subtotal_amount);
+  const netCents = parseCentsField(obj.net_amount);
+  const taxCents = parseCentsField(obj.tax_amount);
+  const amountCents = parseCentsField(obj.amount);
+  const totalCents = parseCentsField(obj.total_amount);
+
+  const taxAmount = taxCents !== null ? roundMoney(taxCents / 100) : 0;
+  const totalAmount =
+    totalCents !== null
+      ? roundMoney(totalCents / 100)
+      : amountCents !== null
+        ? roundMoney(amountCents / 100 + taxAmount)
+        : fallbackUsd;
+
+  let preTaxCents: number | null = null;
+  if (netCents !== null && netCents > 0) {
+    preTaxCents = netCents;
+  } else if (subtotalCents !== null && subtotalCents > 0) {
+    preTaxCents = subtotalCents;
+  } else if (totalCents !== null && taxCents !== null && totalCents >= taxCents) {
+    preTaxCents = totalCents - taxCents;
+  } else if (amountCents !== null && amountCents > 0) {
+    preTaxCents = amountCents;
+  } else if (totalCents !== null && totalCents > 0) {
+    preTaxCents = totalCents;
+  }
+
+  const preTaxAmount =
+    preTaxCents !== null && preTaxCents > 0 ? roundMoney(preTaxCents / 100) : fallbackUsd;
+
+  return { preTaxAmount, taxAmount, totalAmount };
+}
+
+function resolvePolarWalletCreditAmount(
+  obj: Record<string, unknown>,
+  meta: Record<string, unknown>,
+  creditPackEntry: [string, string] | undefined,
+  fallbackUsd: number
+): { creditAmount: number; taxAmount: number } {
+  const { preTaxAmount, taxAmount } = extractPolarAmounts(obj, 0);
+  const packFromProduct = creditPackEntry ? Number(creditPackEntry[0]) : 0;
+  const metaCreditRaw = Number(meta.credit_usd);
+  const packFromMeta =
+    Number.isFinite(metaCreditRaw) && USD_TOPUP_PACKS.includes(metaCreditRaw) ? metaCreditRaw : 0;
+
+  if (packFromProduct > 0) {
+    // Credit face value of the pack — never include Polar sales tax, and never over-credit a discounted order.
+    const creditAmount =
+      preTaxAmount > 0 ? roundMoney(Math.min(packFromProduct, preTaxAmount)) : packFromProduct;
+    return { creditAmount, taxAmount };
+  }
+
+  if (packFromMeta > 0) {
+    const creditAmount =
+      preTaxAmount > 0 ? roundMoney(Math.min(packFromMeta, preTaxAmount)) : packFromMeta;
+    return { creditAmount, taxAmount };
+  }
+
+  return {
+    creditAmount: preTaxAmount > 0 ? preTaxAmount : fallbackUsd,
+    taxAmount,
+  };
+}
+
+async function lookupPolarOrderIdByCheckout(
+  cfg: { accessToken: string; apiBase: string },
+  checkoutId: string
+): Promise<string> {
+  if (!checkoutId) return '';
+  try {
+    const res = await fetch(
+      `${cfg.apiBase}/orders/?checkout_id=${encodeURIComponent(checkoutId)}&limit=1`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${cfg.accessToken}`,
+        },
+      }
+    );
+    if (!res.ok) return '';
+    const data = (await res.json().catch(() => ({}))) as { items?: Array<{ id?: unknown }> };
+    const firstId = Array.isArray(data?.items) ? String(data.items[0]?.id || '').trim() : '';
+    return firstId;
+  } catch {
+    return '';
+  }
+}
+
+const inFlightWalletTopups = new Map<string, Promise<unknown>>();
+
+
 function getDefaultPlans(pricing: { bdt: number; usd: number; freeMailboxLimit: number }): PlanRow[] {
   const defaultPolarProductId = (process.env.POLAR_PRODUCT_ID || '').trim();
   return [
@@ -662,7 +765,10 @@ function parseWalletLedger(rows: string[][]): WalletLedgerRow[] {
       const currency: WalletCurrency = curRaw === 'USD' ? 'USD' : 'BDT';
       const typeRaw = String(r[3] ?? 'TOPUP').trim().toUpperCase();
       const type: WalletEntryType =
-        typeRaw === 'PLAN_PURCHASE' || typeRaw === 'REFUND' || typeRaw === 'ADMIN_ADJUST'
+        typeRaw === 'PLAN_PURCHASE' ||
+        typeRaw === 'REFUND' ||
+        typeRaw === 'ADMIN_ADJUST' ||
+        typeRaw === 'DUPLICATE_IGNORED'
           ? typeRaw
           : 'TOPUP';
       const gwRaw = String(r[6] ?? 'ADMIN').trim().toUpperCase();
@@ -684,10 +790,40 @@ function parseWalletLedger(rows: string[][]): WalletLedgerRow[] {
     .filter((w) => w.entryId.length > 0 && w.email.length > 0);
 }
 
+function getEffectiveLedgerRows(ledger: WalletLedgerRow[]): WalletLedgerRow[] {
+  const seenTopupRefs = new Set<string>();
+  const out: WalletLedgerRow[] = [];
+  for (const row of ledger) {
+    if (row.type === 'DUPLICATE_IGNORED') continue;
+    if (row.type === 'TOPUP' && row.referenceId) {
+      const key = `${row.gateway}::${row.referenceId}`;
+      if (seenTopupRefs.has(key)) continue;
+      seenTopupRefs.add(key);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+function getEffectiveCompletedCashPayments(payments: PaymentRow[]): PaymentRow[] {
+  const seenRefs = new Set<string>();
+  const out: PaymentRow[] = [];
+  for (const p of payments) {
+    if (p.status !== 'COMPLETED' || p.gateway === 'WALLET') continue;
+    if (p.invoiceId) {
+      const key = `${p.gateway}::${p.invoiceId}`;
+      if (seenRefs.has(key)) continue;
+      seenRefs.add(key);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 function computeWalletBalances(ledger: WalletLedgerRow[], email: string): { bdt: number; usd: number } {
   let bdt = 0;
   let usd = 0;
-  for (const row of ledger) {
+  for (const row of getEffectiveLedgerRows(ledger)) {
     if (row.email !== email) continue;
     if (row.currency === 'USD') usd += row.amount;
     else bdt += row.amount;
@@ -1078,6 +1214,22 @@ async function activateProFromVerifiedPayment(
   return { activated: true, alreadyProcessed: false, expiresAt, planId };
 }
 
+async function runTopupWithMutex<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = inFlightWalletTopups.get(key);
+  if (prev) {
+    await prev.catch(() => undefined);
+  }
+  const next = fn();
+  inFlightWalletTopups.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (inFlightWalletTopups.get(key) === next) {
+      inFlightWalletTopups.delete(key);
+    }
+  }
+}
+
 async function creditWalletFromVerifiedTopup(
   spreadsheetId: string,
   token: string,
@@ -1092,53 +1244,128 @@ async function creditWalletFromVerifiedTopup(
   }
 ): Promise<{ credited: boolean; alreadyProcessed: boolean; balance: number }> {
   const positiveAmount = roundMoney(Math.abs(params.amount));
-  const [ledger, payments] = await Promise.all([
-    readWalletLedger(spreadsheetId, token),
-    readPayments(spreadsheetId, token),
-  ]);
-  const matchIds = new Set(
-    [params.referenceId, ...(params.alternateReferenceIds || [])].map((s) => s.trim()).filter(Boolean)
+  const matchIdList = Array.from(
+    new Set([params.referenceId, ...(params.alternateReferenceIds || [])].map((s) => s.trim()).filter(Boolean))
   );
-  const existingEntry = ledger.find(
-    (row) => row.gateway === params.gateway && row.referenceId.length > 0 && matchIds.has(row.referenceId)
-  );
-  if (existingEntry) {
-    const balances = computeWalletBalances(ledger, params.email);
+  const matchIds = new Set(matchIdList);
+  const lockKey = `${params.gateway}::${matchIdList.sort().join('|')}`;
+
+  return runTopupWithMutex(lockKey, async () => {
+    const [ledger, payments] = await Promise.all([
+      readWalletLedger(spreadsheetId, token),
+      readPayments(spreadsheetId, token),
+    ]);
+    const existingLedgerEntry = ledger.find(
+      (row) =>
+        row.type !== 'DUPLICATE_IGNORED' &&
+        row.gateway === params.gateway &&
+        row.referenceId.length > 0 &&
+        matchIds.has(row.referenceId)
+    );
+    const existingPaymentEntry = payments.find(
+      (p) =>
+        p.status === 'COMPLETED' &&
+        p.gateway === params.gateway &&
+        p.invoiceId.length > 0 &&
+        matchIds.has(p.invoiceId)
+    );
+    if (existingLedgerEntry || existingPaymentEntry) {
+      const balances = computeWalletBalances(ledger, params.email);
+      return {
+        credited: false,
+        alreadyProcessed: true,
+        balance: params.currency === 'USD' ? balances.usd : balances.bdt,
+      };
+    }
+
+    const now = new Date().toISOString();
+    await appendRow(spreadsheetId, token, TAB_WALLET_LEDGER, [
+      generateId('WLT'),
+      params.email,
+      params.currency,
+      'TOPUP',
+      String(positiveAmount),
+      params.referenceId,
+      params.gateway,
+      params.note || `Prepaid ${params.currency} credit top-up`,
+      now,
+    ]);
+    await recordOrUpdateCompletedPayment(spreadsheetId, token, payments, {
+      email: params.email,
+      gateway: params.gateway,
+      invoiceId: params.referenceId,
+      alternateInvoiceIds: params.alternateReferenceIds,
+      amount: positiveAmount,
+      currency: params.currency,
+      status: 'COMPLETED',
+      plan: 'WALLET_TOPUP',
+    });
+
+    // Post-write reconciliation guards against concurrent writes from separate serverless instances.
+    const [freshLedger, freshPayments] = await Promise.all([
+      readWalletLedger(spreadsheetId, token),
+      readPayments(spreadsheetId, token),
+    ]);
+
+    const matchingLedgerRows = freshLedger
+      .filter(
+        (row) =>
+          row.type !== 'DUPLICATE_IGNORED' &&
+          row.gateway === params.gateway &&
+          row.referenceId.length > 0 &&
+          matchIds.has(row.referenceId)
+      )
+      .sort((a, b) => a.rowIndex - b.rowIndex);
+
+    const dupLedgerRows = matchingLedgerRows.slice(1);
+    for (const dup of dupLedgerRows) {
+      await updateRow(spreadsheetId, token, TAB_WALLET_LEDGER, dup.rowIndex, 'I', [
+        dup.entryId,
+        dup.email,
+        dup.currency,
+        'DUPLICATE_IGNORED',
+        '0',
+        dup.referenceId,
+        dup.gateway,
+        `Duplicate ignored (kept row ${matchingLedgerRows[0].rowIndex})`,
+        dup.createdAt || now,
+      ]);
+      dup.type = 'DUPLICATE_IGNORED';
+      dup.amount = 0;
+    }
+
+    const matchingPaymentRows = freshPayments
+      .filter(
+        (p) =>
+          p.status === 'COMPLETED' &&
+          p.gateway === params.gateway &&
+          p.invoiceId.length > 0 &&
+          matchIds.has(p.invoiceId)
+      )
+      .sort((a, b) => a.rowIndex - b.rowIndex);
+
+    for (const dupPay of matchingPaymentRows.slice(1)) {
+      await updateRow(spreadsheetId, token, TAB_PAYMENTS, dupPay.rowIndex, 'J', [
+        dupPay.paymentId,
+        dupPay.email,
+        dupPay.gateway,
+        dupPay.invoiceId,
+        String(dupPay.amount),
+        dupPay.currency,
+        'DUPLICATE',
+        dupPay.createdAt || now,
+        now,
+        dupPay.plan || 'WALLET_TOPUP',
+      ]);
+    }
+
+    const reconciledBalances = computeWalletBalances(freshLedger, params.email);
     return {
-      credited: false,
-      alreadyProcessed: true,
-      balance: params.currency === 'USD' ? balances.usd : balances.bdt,
+      credited: dupLedgerRows.length === 0 || matchingLedgerRows[0]?.referenceId === params.referenceId,
+      alreadyProcessed: dupLedgerRows.length > 0 && matchingLedgerRows[0]?.referenceId !== params.referenceId,
+      balance: params.currency === 'USD' ? reconciledBalances.usd : reconciledBalances.bdt,
     };
-  }
-
-  const now = new Date().toISOString();
-  await appendRow(spreadsheetId, token, TAB_WALLET_LEDGER, [
-    generateId('WLT'),
-    params.email,
-    params.currency,
-    'TOPUP',
-    String(positiveAmount),
-    params.referenceId,
-    params.gateway,
-    params.note || `Prepaid ${params.currency} credit top-up`,
-    now,
-  ]);
-  await recordOrUpdateCompletedPayment(spreadsheetId, token, payments, {
-    email: params.email,
-    gateway: params.gateway,
-    invoiceId: params.referenceId,
-    alternateInvoiceIds: params.alternateReferenceIds,
-    amount: positiveAmount,
-    currency: params.currency,
-    status: 'COMPLETED',
-    plan: 'WALLET_TOPUP',
   });
-
-  const current = computeWalletBalances(ledger, params.email);
-  const nextBalance = roundMoney(
-    (params.currency === 'USD' ? current.usd : current.bdt) + positiveAmount
-  );
-  return { credited: true, alreadyProcessed: false, balance: nextBalance };
 }
 
 async function verifyUddoktaPayInvoice(
@@ -1354,9 +1581,13 @@ export default async function handler(req: ReqLike, res: ResLike) {
       await ensureBillingTabs(spreadsheetId, saToken, pricing);
       const plans = await readPlans(spreadsheetId, saToken, pricing);
 
+      const productObj =
+        dataObj.product && typeof dataObj.product === 'object'
+          ? (dataObj.product as Record<string, unknown>)
+          : {};
       const refId = String(dataObj.id || '').trim();
       const checkoutId = String(dataObj.checkout_id || '').trim();
-      const productId = String(dataObj.product_id || '').trim();
+      const productId = String(dataObj.product_id || productObj.id || '').trim();
       const metaPurpose = String(metadata.purpose || '').trim().toUpperCase();
       const metaPlanId = String(metadata.plan_id || metadata.plan || '').trim().toUpperCase();
       const creditPackMap = getPolarCreditPackProductIds();
@@ -1369,10 +1600,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
           : {};
       const billingReason = String(dataObj.billing_reason || '').trim().toLowerCase();
       const currency = String(dataObj.currency || 'USD').trim().toUpperCase();
-      const amountCents = Number(dataObj.total_amount ?? dataObj.amount ?? pricing.usd * 100);
-      const amount = Number.isFinite(amountCents)
-        ? Math.round((amountCents / 100) * 100) / 100
-        : pricing.usd;
+      const { preTaxAmount: amount } = extractPolarAmounts(dataObj, pricing.usd);
       const periodEnd = String(dataObj.current_period_end || subObj.current_period_end || '').trim();
 
       const matchedPlan =
@@ -1388,15 +1616,24 @@ export default async function handler(req: ReqLike, res: ResLike) {
         ].filter(Boolean);
 
         if (isWalletTopup) {
-          const topupAmount = amount > 0 ? amount : Number(creditPackEntry?.[0] || pricing.usd);
+          const { creditAmount, taxAmount } = resolvePolarWalletCreditAmount(
+            dataObj,
+            metadata,
+            creditPackEntry,
+            pricing.usd
+          );
+          const note =
+            taxAmount > 0
+              ? `Polar USD credit pack ($${creditAmount} credit; $${taxAmount.toFixed(2)} tax collected by Polar)`
+              : `Polar USD credit pack ($${creditAmount})`;
           const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
             email: eventEmail,
             currency: 'USD',
-            amount: topupAmount,
+            amount: creditAmount,
             gateway: 'POLAR',
             referenceId: invoiceKey,
             alternateReferenceIds: alternateInvoiceIds,
-            note: `Polar USD credit pack ($${topupAmount})`,
+            note,
           });
           res.status(200).json({ ok: true, purpose: 'WALLET_TOPUP', ...credited });
           return;
@@ -1595,13 +1832,14 @@ export default async function handler(req: ReqLike, res: ResLike) {
             : 'FREE';
 
       const myPayments = payments
-        .filter((p) => p.email === identity.email)
+        .filter((p) => p.email === identity.email && p.status !== 'DUPLICATE')
         .reverse()
         .slice(0, 25)
         .map(({ rowIndex: _r, ...rest }) => rest);
 
+      const effectiveLedger = getEffectiveLedgerRows(ledger);
       const balances = computeWalletBalances(ledger, identity.email);
-      const myLedger = ledger
+      const myLedger = effectiveLedger
         .filter((w) => w.email === identity.email)
         .reverse()
         .slice(0, 25)
@@ -2075,13 +2313,17 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(403).json({ error: 'This checkout belongs to a different account.' });
         return;
       }
-      const totalCents = Number(checkout.total_amount ?? checkout.amount ?? pricing.usd * 100);
-      const amount = Number.isFinite(totalCents) && totalCents > 0
-        ? Math.round((totalCents / 100) * 100) / 100
-        : pricing.usd;
+      const { preTaxAmount: amount } = extractPolarAmounts(checkout, pricing.usd);
       const currency = String(checkout.currency || 'USD').trim().toUpperCase();
-      const orderId = String(checkout.order_id || '').trim();
-      const productId = String(checkout.product_id || '').trim();
+      let orderId = String(checkout.order_id || '').trim();
+      if (!orderId) {
+        orderId = await lookupPolarOrderIdByCheckout(polarCfg, checkoutId);
+      }
+      const checkoutProductObj =
+        checkout.product && typeof checkout.product === 'object'
+          ? (checkout.product as Record<string, unknown>)
+          : {};
+      const productId = String(checkout.product_id || checkoutProductObj.id || '').trim();
       const invoiceId = orderId ? `order:${orderId}` : `checkout:${checkoutId}`;
       const alternateInvoiceIds = orderId
         ? [`checkout:${checkoutId}`, `order.paid:${orderId}`]
@@ -2090,15 +2332,24 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const creditPackEntry = Object.entries(creditPackMap).find(([, pid]) => pid === productId);
 
       if (metaPurpose === 'WALLET_TOPUP' || creditPackEntry) {
-        const topupAmount = amount > 0 ? amount : Number(creditPackEntry?.[0] || pricing.usd);
+        const { creditAmount, taxAmount } = resolvePolarWalletCreditAmount(
+          checkout,
+          meta,
+          creditPackEntry,
+          pricing.usd
+        );
+        const note =
+          taxAmount > 0
+            ? `Polar USD credit pack ($${creditAmount} credit; $${taxAmount.toFixed(2)} tax collected by Polar)`
+            : `Polar USD credit pack ($${creditAmount})`;
         const credited = await creditWalletFromVerifiedTopup(spreadsheetId, saToken, {
           email: checkoutEmail || identity.email,
           currency: 'USD',
-          amount: topupAmount,
+          amount: creditAmount,
           gateway: 'POLAR',
           referenceId: invoiceId,
           alternateReferenceIds: alternateInvoiceIds,
-          note: `Polar USD credit pack ($${topupAmount})`,
+          note,
         });
         res.status(200).json({
           ok: true,
@@ -2106,7 +2357,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
           ...credited,
           message: credited.alreadyProcessed
             ? 'This credit pack was already added to your USD wallet.'
-            : `$${topupAmount} added to your USD wallet balance!`,
+            : `$${creditAmount} added to your USD wallet balance!`,
         });
         return;
       }
@@ -2149,23 +2400,24 @@ export default async function handler(req: ReqLike, res: ResLike) {
         readWalletLedger(spreadsheetId, saToken),
       ]);
       const activeProUsers = subscriptions.filter((s) => isSubscriptionCurrentlyActive(s)).length;
+      const effectiveCashPayments = getEffectiveCompletedCashPayments(payments);
       let revenueBdt = 0;
       let revenueUsd = 0;
-      for (const p of payments) {
-        if (p.status !== 'COMPLETED' || p.gateway === 'WALLET') continue;
+      for (const p of effectiveCashPayments) {
         if (p.currency === 'BDT') revenueBdt += p.amount;
         else if (p.currency === 'USD') revenueUsd += p.amount;
       }
+      const effectiveLedger = getEffectiveLedgerRows(ledger);
       let totalWalletBdt = 0;
       let totalWalletUsd = 0;
-      for (const w of ledger) {
+      for (const w of effectiveLedger) {
         if (w.currency === 'USD') totalWalletUsd += w.amount;
         else totalWalletBdt += w.amount;
       }
       res.status(200).json({
         summary: {
           activeProUsers,
-          totalPayments: payments.filter((p) => p.status === 'COMPLETED' && p.gateway !== 'WALLET').length,
+          totalPayments: effectiveCashPayments.length,
           revenueBdt: roundMoney(revenueBdt),
           revenueUsd: roundMoney(revenueUsd),
           totalWalletBdt: roundMoney(totalWalletBdt),
@@ -2176,11 +2428,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
           .map(({ rowIndex: _r, ...rest }) => rest)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
         payments: payments
+          .filter((p) => p.status !== 'DUPLICATE')
           .slice()
           .reverse()
           .slice(0, 100)
           .map(({ rowIndex: _r, ...rest }) => rest),
-        walletLedger: ledger
+        walletLedger: effectiveLedger
           .slice()
           .reverse()
           .slice(0, 100)
