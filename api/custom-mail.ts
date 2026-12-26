@@ -255,15 +255,37 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
     const data = (await res.json().catch(() => ({}))) as { values?: string[][] };
     const rows = (data.values || []).slice(1);
     const nowMs = Date.now();
+    const activeBizOwners = new Set<string>();
     for (const r of rows) {
-      if (normalizeEmail(r[0]) !== email) continue;
+      const rowEmail = normalizeEmail(r[0]);
       const plan = String(r[1] ?? '').trim().toUpperCase();
       const status = String(r[2] ?? '').trim().toUpperCase();
       const expMs = new Date(String(r[7] ?? '').trim()).getTime();
+      const isActive = status === 'ACTIVE' && Number.isFinite(expMs) && expMs > nowMs;
+      if (isActive && plan.startsWith('BUSINESS_')) {
+        activeBizOwners.add(rowEmail);
+      }
       const isPaidPlan =
         plan === 'PRO' || plan.startsWith('PRO_') || plan.startsWith('BUSINESS_');
-      if (isPaidPlan && status === 'ACTIVE' && Number.isFinite(expMs) && expMs > nowMs) {
+      if (rowEmail === email && isPaidPlan && isActive) {
         return true;
+      }
+    }
+    if (activeBizOwners.size > 0) {
+      const teamRange = encodeURIComponent("'Team_Members'!A1:F");
+      const teamRes = await fetch(`${SHEETS_API_BASE}/${spreadsheetId}/values/${teamRange}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (teamRes.ok) {
+        const teamData = (await teamRes.json().catch(() => ({}))) as { values?: string[][] };
+        for (const tr of (teamData.values || []).slice(1)) {
+          const ownerEmail = normalizeEmail(tr[1]);
+          const memberEmail = normalizeEmail(tr[2]);
+          const memberStatus = String(tr[5] ?? 'ACTIVE').trim().toUpperCase();
+          if (memberEmail === email && memberStatus === 'ACTIVE' && activeBizOwners.has(ownerEmail)) {
+            return true;
+          }
+        }
       }
     }
     return false;

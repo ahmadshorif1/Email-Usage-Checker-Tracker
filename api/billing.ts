@@ -1545,8 +1545,43 @@ export default async function handler(req: ReqLike, res: ResLike) {
         readWalletLedger(spreadsheetId, saToken),
       ]);
       const mine = subscriptions.find((s) => s.email === identity.email);
-      const isActivePro = isSubscriptionCurrentlyActive(mine);
-      const activePlanId = isActivePro && mine ? mine.plan : 'FREE';
+      let isActivePro = isSubscriptionCurrentlyActive(mine);
+      let activePlanId = isActivePro && mine ? mine.plan : 'FREE';
+      let effectiveSub = mine;
+      let teamOwnerEmail = '';
+
+      if (!isActivePro && !isAdmin) {
+        try {
+          const teamRes = await sheetsFetch<{ values?: string[][] }>(
+            `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange('Team_Members', 'A1:F')}`,
+            saToken
+          );
+          const teamRows = (teamRes.values || []).slice(1);
+          const activeMembership = teamRows.find(
+            (r) =>
+              normalizeEmail(r[2]) === identity.email &&
+              String(r[5] ?? 'ACTIVE').trim().toUpperCase() === 'ACTIVE'
+          );
+          if (activeMembership) {
+            const ownerEmail = normalizeEmail(activeMembership[1]);
+            const ownerSub = subscriptions.find(
+              (s) =>
+                s.email === ownerEmail &&
+                s.plan.startsWith('BUSINESS_') &&
+                isSubscriptionCurrentlyActive(s)
+            );
+            if (ownerSub) {
+              isActivePro = true;
+              activePlanId = ownerSub.plan;
+              effectiveSub = ownerSub;
+              teamOwnerEmail = ownerEmail;
+            }
+          }
+        } catch {
+          // Team_Members tab may not exist yet before first Business team visit
+        }
+      }
+
       const activePlanObj =
         plans.find((p) => p.planId === activePlanId) ||
         (activePlanId === 'PRO' ? plans.find((p) => p.planId === 'PRO_MONTHLY') : undefined);
@@ -1573,16 +1608,21 @@ export default async function handler(req: ReqLike, res: ResLike) {
         .map(({ rowIndex: _r, ...rest }) => rest);
 
       const availableUsdPacks = USD_TOPUP_PACKS.filter((amt) => Boolean(creditPackMap[amt]));
+      const basePlanName = activePlanObj?.name || (isActivePro ? 'Pro Monthly' : 'Free');
 
       res.status(200).json({
         plan: isActivePro ? 'PRO' : 'FREE',
         planId: isAdmin ? 'ADMIN' : activePlanId,
-        planName: isAdmin ? 'Admin (Full Access)' : activePlanObj?.name || (isActivePro ? 'Pro Monthly' : 'Free'),
+        planName: isAdmin
+          ? 'Admin (Full Access)'
+          : teamOwnerEmail
+            ? `${basePlanName} (Team Seat)`
+            : basePlanName,
         effectivePlan,
         isAdmin,
         status,
-        gateway: mine?.gateway || '',
-        expiresAt: mine?.expiresAt || '',
+        gateway: effectiveSub?.gateway || '',
+        expiresAt: effectiveSub?.expiresAt || '',
         pricing,
         plans: plans.filter((p) => p.active).map(toPublicPlan),
         wallet: {
@@ -1599,6 +1639,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
           polar: Boolean(polarCfg),
         },
         payments: myPayments,
+        ...(teamOwnerEmail ? { teamOwnerEmail } : {}),
       });
       return;
     }

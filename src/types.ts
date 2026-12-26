@@ -29,6 +29,9 @@ export type NavPage =
   | 'tempmail'
   | 'customdomain'
   | 'billing'
+  | 'team'
+  | 'teamreport'
+  | 'support'
   | 'sectors'
   | 'users'
   | 'activity'
@@ -233,6 +236,67 @@ export interface BillingStatus {
     polar: boolean;
   };
   payments: PaymentItem[];
+  teamOwnerEmail?: string;
+}
+
+export interface TeamMemberItem {
+  memberId: string;
+  ownerEmail: string;
+  memberEmail: string;
+  note: string;
+  addedAt: string;
+  status: 'ACTIVE' | 'REMOVED';
+}
+
+export interface TeamStatus {
+  hasBusinessAccess: boolean;
+  isAdmin: boolean;
+  isOwner: boolean;
+  isTeamMember: boolean;
+  ownerEmail: string;
+  planId: string;
+  seatLimit: number;
+  seatsUsed: number;
+  members: TeamMemberItem[];
+}
+
+export type SupportTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+export interface SupportTicketItem {
+  ticketId: string;
+  userEmail: string;
+  planId: string;
+  priority: 'HIGH' | 'NORMAL';
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminReply: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportListResponse {
+  hasPriorityAccess: boolean;
+  isAdmin: boolean;
+  planId: string;
+  tickets: SupportTicketItem[];
+}
+
+export interface WorkSessionItem {
+  sessionId: string;
+  userEmail: string;
+  date: string;
+  startAt: string;
+  lastActiveAt: string;
+  durationMinutes: number;
+  actionsCount: number;
+}
+
+export interface TeamTrackingResponse {
+  hasBusinessAccess: boolean;
+  isAdmin: boolean;
+  isOwner: boolean;
+  sessions: WorkSessionItem[];
 }
 
 export interface AdminBillingOverview {

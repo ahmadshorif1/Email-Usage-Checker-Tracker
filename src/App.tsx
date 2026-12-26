@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import {
   Activity,
+  BarChart3,
   ClipboardList,
   CreditCard,
   Database,
@@ -10,6 +11,7 @@ import {
   Globe,
   Inbox,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Mail,
   Menu,
@@ -17,6 +19,7 @@ import {
   SearchCheck,
   Settings,
   Users,
+  UsersRound,
   X,
 } from 'lucide-react';
 import {
@@ -73,14 +76,18 @@ import { TempMailView } from './components/TempMailView';
 import { CustomDomainInbox } from './components/CustomDomainInbox';
 import { CustomDomainAdminView } from './components/CustomDomainAdminView';
 import { BillingView } from './components/BillingView';
+import { TeamView } from './components/TeamView';
+import { TeamReportView } from './components/TeamReportView';
+import { SupportView } from './components/SupportView';
 import { SettingsView } from './components/SettingsView';
 import { RecordDetailModal } from './components/RecordDetailModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ToastMessage, ToastStack } from './components/Toast';
 import { apiGetBillingStatus } from './lib/billingClient';
+import { apiPingWorkSession } from './lib/agencyClient';
 
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
-const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'domaininbox', 'tempmail', 'customdomain', 'billing', 'sectors', 'users', 'activity', 'settings'];
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'domaininbox', 'tempmail', 'customdomain', 'billing', 'team', 'teamreport', 'support', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
@@ -115,6 +122,18 @@ const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: 
   billing: {
     title: 'Billing & Pro Plan',
     subtitle: 'Upgrade with bKash/Nagad (UddoktaPay) or international cards (Polar) to unlock Pro features.',
+  },
+  team: {
+    title: 'My Team',
+    subtitle: 'Invite team members under your Business / Agency plan to share Pro & private mailbox access.',
+  },
+  teamreport: {
+    title: 'Team Report',
+    subtitle: 'Member-by-member email checks, blocked duplicates, active records, and CSV export.',
+  },
+  support: {
+    title: 'Priority Support',
+    subtitle: 'Direct support tickets and status tracking for Business / Agency teams.',
   },
   sectors: {
     title: 'Sector Management',
@@ -290,6 +309,24 @@ export default function App() {
       // Ignore storage errors
     }
   }, [activePage]);
+
+  // Silent work-session heartbeat for Business/Agency active time tracking (every 5 minutes when tab is visible)
+  useEffect(() => {
+    if (!currentUser?.googleEmail) return;
+    let active = true;
+    const ping = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      apiPingWorkSession().catch(() => {
+        // Ignore silently so tracking never disrupts normal app usage
+      });
+    };
+    ping();
+    const timer = window.setInterval(ping, 5 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [currentUser?.googleEmail]);
 
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -883,6 +920,9 @@ export default function App() {
       { id: 'tempmail', label: 'Temp Mail', icon: Mail },
       { id: 'customdomain', label: 'Custom Domain', icon: Globe, adminOnly: true },
       { id: 'billing', label: 'Billing & Pro', icon: CreditCard },
+      { id: 'team', label: 'My Team', icon: UsersRound },
+      { id: 'teamreport', label: 'Team Report', icon: BarChart3 },
+      { id: 'support', label: 'Priority Support', icon: LifeBuoy },
       { id: 'sectors', label: 'Sector Management', icon: FolderKanban, adminOnly: true },
       { id: 'users', label: 'User Management', icon: Users, adminOnly: true },
       { id: 'activity', label: 'Activity History', icon: Activity },
@@ -1246,6 +1286,32 @@ export default function App() {
               currentUser={currentUser}
               onNotify={pushToast}
               onStatusChange={(next) => setBillingStatus(next)}
+            />
+          )}
+
+          {activePage === 'team' && (
+            <TeamView
+              currentUser={currentUser}
+              workspaceUsers={snapshot.users}
+              onNotify={pushToast}
+              onNavigateBilling={() => setActivePage('billing')}
+            />
+          )}
+
+          {activePage === 'teamreport' && (
+            <TeamReportView
+              snapshot={snapshot}
+              currentUser={currentUser}
+              onNotify={pushToast}
+              onNavigateBilling={() => setActivePage('billing')}
+            />
+          )}
+
+          {activePage === 'support' && (
+            <SupportView
+              currentUser={currentUser}
+              onNotify={pushToast}
+              onNavigateBilling={() => setActivePage('billing')}
             />
           )}
 
