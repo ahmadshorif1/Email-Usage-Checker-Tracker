@@ -1258,7 +1258,12 @@ export default function App() {
           )}
 
           {activePage === 'tempmail' && (
-            <TempMailView onNotify={pushToast} />
+            <TempMailView
+              currentUser={currentUser}
+              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
+              onNavigateBilling={() => setActivePage('billing')}
+              onNotify={pushToast}
+            />
           )}
 
           {activePage === 'customdomain' && currentUser.role === 'ADMIN' && (

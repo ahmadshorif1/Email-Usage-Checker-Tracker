@@ -195,6 +195,21 @@ function getFreeMailboxLimit(): number {
   return n;
 }
 
+function getDailyMailboxLimit(tier: 'FREE' | 'PRO' | 'BUSINESS'): number {
+  const parseCap = (raw: string | undefined, fallback: number, max: number) => {
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n) || n < 1 || n > max) return fallback;
+    return n;
+  };
+  if (tier === 'BUSINESS') {
+    return parseCap(process.env.BUSINESS_DAILY_MAILBOX_LIMIT, 150, 2000);
+  }
+  if (tier === 'PRO') {
+    return parseCap(process.env.PRO_DAILY_MAILBOX_LIMIT, 50, 1000);
+  }
+  return parseCap(process.env.FREE_DAILY_MAILBOX_LIMIT, 5, 100);
+}
+
 function base64UrlEncode(input: Buffer | string): string {
   const buf = typeof input === 'string' ? Buffer.from(input, 'utf8') : input;
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -202,12 +217,12 @@ function base64UrlEncode(input: Buffer | string): string {
 
 let cachedSaToken: { token: string; expiresAt: number } | null = null;
 
-async function isEmailActiveProInSheets(email: string): Promise<boolean> {
+async function getPlanTierForEmail(email: string): Promise<'FREE' | 'PRO' | 'BUSINESS'> {
   const saEmail = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim();
   const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '';
-  if (!saEmail || !rawKey) return false;
+  if (!saEmail || !rawKey) return 'FREE';
   const privateKey = rawKey.replace(/^"|"$/g, '').replace(/\\n/g, '\n');
-  if (!privateKey.includes('BEGIN PRIVATE KEY')) return false;
+  if (!privateKey.includes('BEGIN PRIVATE KEY')) return 'FREE';
 
   try {
     let token: string;
@@ -240,7 +255,7 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
         access_token?: string;
         expires_in?: number;
       };
-      if (!tokenRes.ok || !tokenData.access_token) return false;
+      if (!tokenRes.ok || !tokenData.access_token) return 'FREE';
       const ttlSec = Math.max(300, (tokenData.expires_in || 3600) - 300);
       cachedSaToken = { token: tokenData.access_token, expiresAt: Date.now() + ttlSec * 1000 };
       token = tokenData.access_token;
@@ -251,11 +266,12 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
     const res = await fetch(`${SHEETS_API_BASE}/${spreadsheetId}/values/${range}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return false;
+    if (!res.ok) return 'FREE';
     const data = (await res.json().catch(() => ({}))) as { values?: string[][] };
     const rows = (data.values || []).slice(1);
     const nowMs = Date.now();
     const activeBizOwners = new Set<string>();
+    let bestTier: 'FREE' | 'PRO' | 'BUSINESS' = 'FREE';
     for (const r of rows) {
       const rowEmail = normalizeEmail(r[0]);
       const plan = String(r[1] ?? '').trim().toUpperCase();
@@ -265,10 +281,13 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
       if (isActive && plan.startsWith('BUSINESS_')) {
         activeBizOwners.add(rowEmail);
       }
-      const isPaidPlan =
-        plan === 'PRO' || plan.startsWith('PRO_') || plan.startsWith('BUSINESS_');
-      if (rowEmail === email && isPaidPlan && isActive) {
-        return true;
+      if (rowEmail === email && isActive) {
+        if (plan.startsWith('BUSINESS_')) {
+          return 'BUSINESS';
+        }
+        if (plan === 'PRO' || plan.startsWith('PRO_')) {
+          bestTier = 'PRO';
+        }
       }
     }
     if (activeBizOwners.size > 0) {
@@ -283,14 +302,14 @@ async function isEmailActiveProInSheets(email: string): Promise<boolean> {
           const memberEmail = normalizeEmail(tr[2]);
           const memberStatus = String(tr[5] ?? 'ACTIVE').trim().toUpperCase();
           if (memberEmail === email && memberStatus === 'ACTIVE' && activeBizOwners.has(ownerEmail)) {
-            return true;
+            return 'BUSINESS';
           }
         }
       }
     }
-    return false;
+    return bestTier;
   } catch {
-    return false;
+    return 'FREE';
   }
 }
 
@@ -302,6 +321,32 @@ function normalizePrefix(raw: unknown): string {
     .replace(/[^a-z0-9._-]/g, '');
 }
 
+const DOMAIN_REGEX =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function normalizeDomain(raw: unknown): string {
+  const cleaned = String(raw ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return DOMAIN_REGEX.test(cleaned) ? cleaned : '';
+}
+
+function getConfiguredDomains(): { primaryDomain: string; allowedDomains: string[] } {
+  const primaryDomain = normalizeDomain(process.env.CUSTOM_INBOX_DOMAIN) || DEFAULT_DOMAIN;
+  const seen = new Set<string>([primaryDomain]);
+  const extraRaw = String(process.env.CUSTOM_INBOX_DOMAINS || '');
+  for (const part of extraRaw.split(',')) {
+    const d = normalizeDomain(part);
+    if (d) seen.add(d);
+  }
+  return { primaryDomain, allowedDomains: Array.from(seen) };
+}
+
+function isAllowedAddress(address: string, allowedDomains: string[]): boolean {
+  const parts = address.split('@');
+  if (parts.length !== 2) return false;
+  const [local, dom] = parts;
+  return local.length > 0 && allowedDomains.includes(dom);
+}
+
 function makeRandomPrefix(): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   let out = 'mail-';
@@ -309,6 +354,31 @@ function makeRandomPrefix(): string {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
   return out;
+}
+
+function makeSequentialPrefix(
+  baseRaw: string,
+  targetDomain: string,
+  existingAddresses: string[]
+): string {
+  const base = (baseRaw || 'box').replace(/\d+$/, '').slice(0, 38) || 'box';
+  const usedNums = new Set<number>();
+  const lowerDomain = targetDomain.toLowerCase();
+  const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matcher = new RegExp(`^${escapedBase}(\\d+)$`, 'i');
+  for (const addr of existingAddresses) {
+    const [local, dom] = normalizeEmail(addr).split('@');
+    if (dom !== lowerDomain || !local) continue;
+    const m = matcher.exec(local);
+    if (m && m[1]) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > 0) usedNums.add(n);
+    }
+  }
+  let next = 1;
+  while (usedNums.has(next) && next < 100000) next += 1;
+  const padWidth = next < 100 ? 2 : String(next).length;
+  return `${base}${String(next).padStart(padWidth, '0')}`;
 }
 
 const ALLOWED_ACTIONS = new Set([
@@ -348,7 +418,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
   }
 
   const projectId = (process.env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID).trim();
-  const domain = (process.env.CUSTOM_INBOX_DOMAIN || DEFAULT_DOMAIN).trim().toLowerCase();
+  const { primaryDomain: domain, allowedDomains } = getConfiguredDomains();
 
   let actorEmail: string;
   try {
@@ -362,8 +432,10 @@ export default async function handler(req: ReqLike, res: ResLike) {
   }
 
   const isAdmin = getAdminSet().has(actorEmail);
-  const isPro = isAdmin ? true : await isEmailActiveProInSheets(actorEmail);
+  const rawTier = isAdmin ? 'BUSINESS' : await getPlanTierForEmail(actorEmail);
+  const isPro = isAdmin || rawTier === 'PRO' || rawTier === 'BUSINESS';
   const freeMailboxLimit = getFreeMailboxLimit();
+  const dailyMailboxLimit = getDailyMailboxLimit(rawTier);
   const workerHeaders: Record<string, string> = {
     'X-Inbox-Key': workerKey,
     'X-Actor-Email': actorEmail,
@@ -385,9 +457,11 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
       res.status(200).json({
         domain,
+        domains: allowedDomains,
         isAdmin,
         planTier: isPro ? 'PRO' : 'FREE',
         freeMailboxLimit,
+        dailyMailboxLimit: isAdmin ? null : dailyMailboxLimit,
         mailboxes: Array.isArray(payload.mailboxes) ? payload.mailboxes : [],
       });
       return;
@@ -399,39 +473,93 @@ export default async function handler(req: ReqLike, res: ResLike) {
         return;
       }
       const body = parseBody(req.body);
-      const rawPrefix = normalizePrefix(body.prefix);
-      const prefix = rawPrefix || makeRandomPrefix();
-      if (!/^[a-z0-9][a-z0-9._-]{1,48}$/.test(prefix)) {
-        res.status(400).json({
-          error: 'Use 2–49 letters, numbers, dots, hyphens, or underscores for the email name.',
+      const requestedDomain = body.domain ? normalizeDomain(body.domain) : domain;
+      if (!requestedDomain || !allowedDomains.includes(requestedDomain)) {
+        res.status(400).json({ error: 'Selected email domain is not allowed.' });
+        return;
+      }
+      // Extra domains beyond the primary domain are reserved for Paid (Pro/Business) plans & admins.
+      if (requestedDomain !== domain && !isAdmin && !isPro) {
+        res.status(402).json({
+          code: 'PLAN_LIMIT',
+          limit: freeMailboxLimit,
+          error: `Custom domain @${requestedDomain} is a Paid feature. Upgrade to Pro or Business to use extra domains.`,
         });
         return;
       }
-      const address = `${prefix}@${domain}`;
-      const note = String(body.note ?? '').trim().slice(0, 120);
-      const ownerEmail = isAdmin && body.ownerEmail ? normalizeEmail(body.ownerEmail) : actorEmail;
-      const visibility = (isAdmin || isPro) && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
 
-      // Enforce Free plan mailbox creation cap (still allows opening/favoriting existing addresses)
-      if (!isAdmin && !isPro) {
+      const usernameType = String(body.usernameType || 'RANDOM').trim().toUpperCase();
+      if (usernameType === 'SEQUENTIAL' && !isAdmin && !isPro) {
+        res.status(402).json({
+          code: 'PLAN_LIMIT',
+          limit: freeMailboxLimit,
+          error: 'Sequential address numbering is a Paid feature. Upgrade to Pro or Business to unlock it.',
+        });
+        return;
+      }
+
+      const rawPrefix = normalizePrefix(body.prefix);
+      let prefix = rawPrefix || makeRandomPrefix();
+
+      let cachedMailboxes: Array<{ address?: string; ownerEmail?: string; createdAt?: string }> | null = null;
+      if (usernameType === 'SEQUENTIAL' || !isAdmin) {
         const listRes = await fetch(`${workerBase}/mailboxes`, {
           method: 'GET',
           headers: workerHeaders,
         });
         if (listRes.ok) {
           const listData = (await listRes.json().catch(() => ({}))) as {
-            mailboxes?: Array<{ address?: string; ownerEmail?: string }>;
+            mailboxes?: Array<{ address?: string; ownerEmail?: string; createdAt?: string }>;
           };
-          const allMailboxes = Array.isArray(listData.mailboxes) ? listData.mailboxes : [];
-          const alreadyExists = allMailboxes.some((m) => normalizeEmail(m.address) === address);
-          const ownedCount = allMailboxes.filter(
-            (m) => normalizeEmail(m.ownerEmail) === actorEmail
-          ).length;
-          if (!alreadyExists && ownedCount >= freeMailboxLimit) {
-            res.status(402).json({
-              code: 'PLAN_LIMIT',
-              limit: freeMailboxLimit,
-              error: `Free plan allows up to ${freeMailboxLimit} @${domain} addresses. Upgrade to Pro for unlimited & private mailboxes.`,
+          cachedMailboxes = Array.isArray(listData.mailboxes) ? listData.mailboxes : [];
+        }
+      }
+
+      if (usernameType === 'SEQUENTIAL' && (isAdmin || isPro)) {
+        const existingAddrs = (cachedMailboxes || []).map((m) => String(m.address || ''));
+        prefix = makeSequentialPrefix(rawPrefix || 'box', requestedDomain, existingAddrs);
+      }
+
+      if (!/^[a-z0-9][a-z0-9._-]{1,48}$/.test(prefix)) {
+        res.status(400).json({
+          error: 'Use 2–49 letters, numbers, dots, hyphens, or underscores for the email name.',
+        });
+        return;
+      }
+      const address = `${prefix}@${requestedDomain}`;
+      const note = String(body.note ?? '').trim().slice(0, 120);
+      const ownerEmail = isAdmin && body.ownerEmail ? normalizeEmail(body.ownerEmail) : actorEmail;
+      const visibility = (isAdmin || isPro) && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
+
+      // Abuse-prevention caps for non-admins (never blocks opening/reusing an existing address)
+      if (!isAdmin && cachedMailboxes) {
+        const alreadyExists = cachedMailboxes.some((m) => normalizeEmail(m.address) === address);
+        if (!alreadyExists) {
+          if (!isPro) {
+            const ownedCount = cachedMailboxes.filter(
+              (m) => normalizeEmail(m.ownerEmail) === actorEmail
+            ).length;
+            if (ownedCount >= freeMailboxLimit) {
+              res.status(402).json({
+                code: 'PLAN_LIMIT',
+                limit: freeMailboxLimit,
+                error: `Free plan allows up to ${freeMailboxLimit} @${domain} addresses. Upgrade to Pro for unlimited & private mailboxes.`,
+              });
+              return;
+            }
+          }
+
+          const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+          const createdLast24h = cachedMailboxes.filter((m) => {
+            if (normalizeEmail(m.ownerEmail) !== actorEmail) return false;
+            const ts = Date.parse(String(m.createdAt || ''));
+            return Number.isFinite(ts) && ts >= cutoffMs;
+          }).length;
+          if (createdLast24h >= dailyMailboxLimit) {
+            res.status(429).json({
+              code: 'DAILY_RATE_LIMIT',
+              limit: dailyMailboxLimit,
+              error: `Daily safety limit reached (${dailyMailboxLimit} new addresses per 24 hours). You can still open existing addresses or try again later.`,
             });
             return;
           }
@@ -459,8 +587,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
       const body = parseBody(req.body);
       const address = normalizeEmail(body.address);
-      if (!address.endsWith(`@${domain}`)) {
-        res.status(400).json({ error: `Address must end with @${domain}.` });
+      if (!isAllowedAddress(address, allowedDomains)) {
+        res.status(400).json({ error: 'Address must use a configured custom domain.' });
         return;
       }
       const updatePayload: Record<string, unknown> = { address };
@@ -490,8 +618,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
         return;
       }
       const address = normalizeEmail(getParam(req.query?.address));
-      if (!address.endsWith(`@${domain}`)) {
-        res.status(400).json({ error: `Address must end with @${domain}.` });
+      if (!isAllowedAddress(address, allowedDomains)) {
+        res.status(400).json({ error: 'Address must use a configured custom domain.' });
         return;
       }
       const upstream = await fetch(
@@ -513,8 +641,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
       const body = parseBody(req.body);
       const address = normalizeEmail(body.address);
-      if (!address.endsWith(`@${domain}`)) {
-        res.status(400).json({ error: `Address must end with @${domain}.` });
+      if (!isAllowedAddress(address, allowedDomains)) {
+        res.status(400).json({ error: 'Address must use a configured custom domain.' });
         return;
       }
       const upstream = await fetch(`${workerBase}/favorites`, {
@@ -533,8 +661,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(400).json({ error: 'Select a mailbox address to view messages.' });
         return;
       }
-      if (to && !to.endsWith(`@${domain}`)) {
-        res.status(400).json({ error: `Address must end with @${domain}.` });
+      if (to && !isAllowedAddress(to, allowedDomains)) {
+        res.status(400).json({ error: 'Address must use a configured custom domain.' });
         return;
       }
       const targetUrl = to

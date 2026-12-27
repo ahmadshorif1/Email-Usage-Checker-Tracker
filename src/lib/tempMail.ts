@@ -384,9 +384,11 @@ export async function listCustomMailboxes(
   idToken: string
 ): Promise<{
   domain: string;
+  domains?: string[];
   isAdmin: boolean;
   planTier?: 'FREE' | 'PRO';
   freeMailboxLimit?: number;
+  dailyMailboxLimit?: number | null;
   mailboxes: CustomMailbox[];
 }> {
   return callCustomMailApi(idToken, 'mailboxes');
@@ -396,6 +398,8 @@ export async function createOrAssignCustomMailbox(
   idToken: string,
   payload: {
     prefix: string;
+    domain?: string;
+    usernameType?: 'RANDOM' | 'SEQUENTIAL';
     note?: string;
     ownerEmail?: string;
     visibility?: MailboxVisibility;
@@ -490,13 +494,19 @@ export const CUSTOM_DOMAIN_SQL_STATEMENTS = [
     label: 'Create mailbox_favorites table (per-user saved list)',
     sql: 'CREATE TABLE IF NOT EXISTS mailbox_favorites (user_email TEXT NOT NULL, address TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_email, address));',
   },
+  {
+    label: 'Index emails.received_at (fast auto-delete cleanup)',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_emails_received_at ON emails(received_at);',
+  },
 ];
 
-export const CLOUDFLARE_WORKER_TEMPLATE = `// Cloudflare Email Worker + D1 v2 (Free Tier) — Shared & Private @newmail.store Team Inbox
+export const CLOUDFLARE_WORKER_TEMPLATE = `// Cloudflare Email Worker + D1 v3 (Free Tier) — Receive-Only Multi-Domain Team Inbox + Auto-Cleanup
 // 1. Bind D1 database inbox_db as INBOX_DB
 // 2. Keep secret variable INBOX_API_KEY in Worker Settings (Type: Secret)
-// 3. Run the 2 CREATE TABLE statements (mailboxes & mailbox_favorites) in D1 Console once
-// 4. Route Catch-All (*@newmail.store) in Cloudflare Email Routing -> this Worker
+// 3. Optional plain variable RETENTION_DAYS (default: 14) for automatic old-OTP deletion
+// 4. Run the CREATE TABLE / CREATE INDEX statements in D1 Console once
+// 5. Route Catch-All (*@domain.com) for each domain in Cloudflare Email Routing -> this Worker
+// 6. Add a Cron Trigger (e.g. "0 3 * * *" daily at 03:00 UTC) under Worker Settings -> Triggers
 
 function json(body, status, cors) {
   return new Response(JSON.stringify(body), { status, headers: cors });
@@ -517,6 +527,14 @@ export default {
     )
       .bind(id, normalizeEmail(message.to), String(message.from || ''), subject, bodyPart, new Date().toISOString())
       .run();
+  },
+
+  // Scheduled Cron Trigger: automatically purge expired OTP emails to protect privacy & D1 free-tier quota
+  async scheduled(_event, env) {
+    const rawDays = Number(env.RETENTION_DAYS || 14);
+    const retentionDays = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 365 ? Math.round(rawDays) : 14;
+    const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    await env.INBOX_DB.prepare('DELETE FROM emails WHERE received_at < ?').bind(cutoffIso).run();
   },
 
   async fetch(request, env) {

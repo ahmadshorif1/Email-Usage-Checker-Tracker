@@ -20,14 +20,22 @@ import {
   fetchTempMailMessages,
 } from '../lib/tempMail';
 import { formatDateTime } from '../lib/validation';
+import { PlanTier, SheetUser } from '../types';
+import { PremiumDomainGenerator } from './PremiumDomainGenerator';
 
 const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account_v2';
 
 interface TempMailViewProps {
+  currentUser?: SheetUser;
+  planTier?: PlanTier;
+  onNavigateBilling?: () => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void;
 }
 
 export const TempMailView: React.FC<TempMailViewProps> = ({
+  currentUser,
+  planTier,
+  onNavigateBilling,
   onNotify,
 }) => {
   const [domains, setDomains] = useState<string[]>([]);
@@ -421,6 +429,14 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Paid Premium Multi-Domain Email & OTP Generator */}
+      <PremiumDomainGenerator
+        currentUser={currentUser}
+        planTier={planTier}
+        onNavigateBilling={onNavigateBilling}
+        onNotify={onNotify}
+      />
     </div>
   );
 };
