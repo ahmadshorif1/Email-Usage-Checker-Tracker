@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -6,6 +6,7 @@ import {
   Database,
   ExternalLink,
   FileSpreadsheet,
+  Gift,
   Inbox,
   Link2,
   Lock,
@@ -23,11 +24,38 @@ interface SignedOutScreenProps {
   notice: string | null;
 }
 
+const NEWYEAR_PROMO_START_MS = Date.parse('2026-12-28T18:00:00.000Z');
+const NEWYEAR_PROMO_END_MS = Date.parse('2027-01-15T23:59:59.999Z');
+const REFERRAL_STORAGE_KEY = 'newmail_referral_code_v1';
+
 export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
   onSignIn,
   isSigningIn,
   notice,
 }) => {
+  const [promoActive, setPromoActive] = useState(() => {
+    const now = Date.now();
+    return now >= NEWYEAR_PROMO_START_MS && now <= NEWYEAR_PROMO_END_MS;
+  });
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawRef = params.get('ref');
+      if (rawRef) {
+        const sanitized = rawRef.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (sanitized.length >= 6 && sanitized.length <= 16) {
+          window.localStorage.setItem(REFERRAL_STORAGE_KEY, sanitized);
+        }
+      }
+    } catch {
+      // Ignore URL or storage access errors
+    }
+
+    const now = Date.now();
+    setPromoActive(now >= NEWYEAR_PROMO_START_MS && now <= NEWYEAR_PROMO_END_MS);
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
@@ -47,6 +75,30 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           </nav>
         </div>
       </header>
+
+      {promoActive && (
+        <div className="border-b border-blue-200 bg-blue-50/90 px-6 py-2.5">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-blue-950">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-blue-800">
+              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              New Year 2027 Gift
+            </span>
+            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
+            <span>7 Days Free Pro Trial (No Card Required)</span>
+            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
+            <span>Invite a friend for +7 days each</span>
+            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
+            <span>
+              20% off first month with code{' '}
+              <strong className="font-mono font-bold text-blue-900">NEWYEAR2027</strong>
+            </span>
+            <span className="hidden text-blue-300 md:inline" aria-hidden="true">•</span>
+            <span className="text-[11px] font-medium text-blue-800">
+              Valid Dec 29, 2026 – Jan 15, 2027
+            </span>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         {/* Hero */}

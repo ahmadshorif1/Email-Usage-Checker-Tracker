@@ -143,3 +143,24 @@ export function apiAdminAdjustWallet(payload: {
     body: payload,
   });
 }
+
+export function apiClaimNewYearTrial(): Promise<{
+  ok: boolean;
+  expiresAt: string;
+  message: string;
+}> {
+  return callBillingApi('claim-newyear-trial', {
+    method: 'POST',
+  });
+}
+
+export function apiClaimReferral(referralCode: string): Promise<{
+  ok: boolean;
+  expiresAt: string;
+  message: string;
+}> {
+  return callBillingApi('claim-referral', {
+    method: 'POST',
+    body: { referralCode },
+  });
+}

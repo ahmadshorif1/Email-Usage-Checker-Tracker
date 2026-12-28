@@ -148,7 +148,7 @@ export interface ConfirmationState {
 }
 
 export type PlanTier = 'FREE' | 'PRO';
-export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN';
+export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN' | 'PROMO';
 export type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 export type WalletCurrency = 'BDT' | 'USD';
 export type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST';
@@ -237,6 +237,24 @@ export interface BillingStatus {
   };
   payments: PaymentItem[];
   teamOwnerEmail?: string;
+  promo?: NewYearPromoStatus;
+}
+
+export interface NewYearPromoStatus {
+  active: boolean;
+  code: string;
+  discountPercent: number;
+  trialDays: number;
+  referralDays: number;
+  startsAt: string;
+  endsAt: string;
+  trialEligible: boolean;
+  trialClaimed: boolean;
+  trialIneligibleReason?: string;
+  referralCode: string;
+  referralEligibleToClaim: boolean;
+  referralClaimed: boolean;
+  referralsCompleted: number;
 }
 
 export interface TeamMemberItem {

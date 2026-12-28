@@ -1,7 +1,7 @@
 // Vercel Serverless Function — Dual-gateway monetization & subscriptions backend.
 // Supports UddoktaPay (Bangladesh: bKash, Nagad, Rocket, Cards) and Polar.sh (International).
 // Stores authoritative Subscriptions and Payments tabs in the private Google Sheets database.
-import { createHmac, createPublicKey, createSign, randomBytes, timingSafeEqual, verify } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, createSign, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
 export const config = {
@@ -29,6 +29,15 @@ const TAB_SUBSCRIPTIONS = 'Subscriptions';
 const TAB_PAYMENTS = 'Payments';
 const TAB_PLANS = 'Plans';
 const TAB_WALLET_LEDGER = 'Wallet_Ledger';
+const TAB_PROMO_CLAIMS = 'Promo_Claims';
+
+const NEWYEAR_PROMO_CODE = 'NEWYEAR2027';
+const NEWYEAR_DISCOUNT_PERCENT = 20;
+const NEWYEAR_TRIAL_DAYS = 7;
+const NEWYEAR_REFERRAL_DAYS = 7;
+// Dec 29, 2026 00:00 BDT (UTC+6) through Jan 15, 2027 23:59:59 UTC
+const NEWYEAR_PROMO_START_ISO = '2026-12-28T18:00:00.000Z';
+const NEWYEAR_PROMO_END_ISO = '2027-01-15T23:59:59.999Z';
 
 const BDT_TOPUP_PACKS = [500, 1000, 2000];
 const USD_TOPUP_PACKS = [5, 10, 25];
@@ -83,6 +92,16 @@ const WALLET_LEDGER_HEADERS = [
   'Created_At',
 ];
 
+const PROMO_CLAIMS_HEADERS = [
+  'Claim_ID',
+  'Type',
+  'Email',
+  'Referral_Code',
+  'Referrer_Email',
+  'Days_Awarded',
+  'Created_At',
+];
+
 type ReqLike = IncomingMessage & {
   method?: string;
   query?: Record<string, string | string[] | undefined>;
@@ -103,10 +122,25 @@ interface JwkKey {
 }
 
 type PlanTier = 'FREE' | 'PRO';
-type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN';
+type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN' | 'PROMO';
 type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
 type WalletCurrency = 'BDT' | 'USD';
 type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST' | 'DUPLICATE_IGNORED';
+
+interface PromoClaimRow {
+  claimId: string;
+  type: string;
+  email: string;
+  referralCode: string;
+  referrerEmail: string;
+  daysAwarded: number;
+  createdAt: string;
+}
+
+interface SheetUserSummary {
+  email: string;
+  createdAt: string;
+}
 
 interface PlanRow {
   planId: string;
@@ -881,6 +915,9 @@ async function ensureBillingTabs(
   if (!titles.has(TAB_WALLET_LEDGER)) {
     missing.push({ name: TAB_WALLET_LEDGER, headers: WALLET_LEDGER_HEADERS });
   }
+  if (!titles.has(TAB_PROMO_CLAIMS)) {
+    missing.push({ name: TAB_PROMO_CLAIMS, headers: PROMO_CLAIMS_HEADERS });
+  }
   if (missing.length === 0) return;
 
   await sheetsFetch(`${SHEETS_API_BASE}/${spreadsheetId}:batchUpdate`, token, {
@@ -1052,6 +1089,65 @@ async function isCallerAdminInSheet(
     }
   }
   return false;
+}
+
+function isNewYearPromoActive(nowMs = Date.now()): boolean {
+  const startMs = Date.parse(NEWYEAR_PROMO_START_ISO);
+  const endMs = Date.parse(NEWYEAR_PROMO_END_ISO);
+  return nowMs >= startMs && nowMs <= endMs;
+}
+
+function deriveReferralCode(email: string): string {
+  const salt = (process.env.REFERRAL_CODE_SALT || 'newmail-ny2027-ref').trim();
+  return createHash('sha256')
+    .update(`${salt}:${normalizeEmail(email)}`)
+    .digest('hex')
+    .slice(0, 8)
+    .toUpperCase();
+}
+
+function isPreCampaignUser(userRow: SheetUserSummary | undefined): boolean {
+  if (!userRow?.createdAt) return false;
+  const createdMs = Date.parse(userRow.createdAt);
+  const startMs = Date.parse(NEWYEAR_PROMO_START_ISO);
+  return Number.isFinite(createdMs) && createdMs < startMs;
+}
+
+async function readPromoClaims(spreadsheetId: string, token: string): Promise<PromoClaimRow[]> {
+  try {
+    const res = await sheetsFetch<{ values?: string[][] }>(
+      `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_PROMO_CLAIMS, 'A1:G5000')}`,
+      token
+    );
+    return (res.values || [])
+      .slice(1)
+      .map((r) => ({
+        claimId: String(r[0] ?? '').trim(),
+        type: String(r[1] ?? '').trim().toUpperCase(),
+        email: normalizeEmail(r[2]),
+        referralCode: String(r[3] ?? '').trim().toUpperCase(),
+        referrerEmail: normalizeEmail(r[4]),
+        daysAwarded: Number(r[5] ?? 0) || 0,
+        createdAt: String(r[6] ?? '').trim(),
+      }))
+      .filter((row) => row.claimId && row.email);
+  } catch {
+    return [];
+  }
+}
+
+async function readUsersSummary(spreadsheetId: string, token: string): Promise<SheetUserSummary[]> {
+  const res = await sheetsFetch<{ values?: string[][] }>(
+    `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_USERS, 'A1:F2000')}`,
+    token
+  );
+  return (res.values || [])
+    .slice(1)
+    .map((r) => ({
+      email: normalizeEmail(r[1]),
+      createdAt: String(r[5] ?? '').trim(),
+    }))
+    .filter((u) => u.email.length > 0);
 }
 
 function isSubscriptionCurrentlyActive(sub?: SubscriptionRow): boolean {
@@ -1413,6 +1509,8 @@ const ALLOWED_ACTIONS = new Set([
   'create-checkout',
   'create-topup',
   'wallet-purchase',
+  'claim-newyear-trial',
+  'claim-referral',
   'verify-uddoktapay',
   'verify-polar',
   'webhook-uddoktapay',
@@ -1776,10 +1874,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
     ]);
 
     if (action === 'status') {
-      const [subscriptions, payments, ledger] = await Promise.all([
+      const [subscriptions, payments, ledger, promoClaims, usersList] = await Promise.all([
         readSubscriptions(spreadsheetId, saToken),
         readPayments(spreadsheetId, saToken),
         readWalletLedger(spreadsheetId, saToken),
+        readPromoClaims(spreadsheetId, saToken),
+        readUsersSummary(spreadsheetId, saToken),
       ]);
       const mine = subscriptions.find((s) => s.email === identity.email);
       let isActivePro = isSubscriptionCurrentlyActive(mine);
@@ -1848,6 +1948,45 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const availableUsdPacks = USD_TOPUP_PACKS.filter((amt) => Boolean(creditPackMap[amt]));
       const basePlanName = activePlanObj?.name || (isActivePro ? 'Pro Monthly' : 'Free');
 
+      const promoActive = isNewYearPromoActive();
+      const myUserRow = usersList.find((u) => u.email === identity.email);
+      const hasPreCampaignAccount = isPreCampaignUser(myUserRow);
+      const hasPriorSub = Boolean(mine && isPaidPlanId(mine.plan));
+      const hasPriorPayment = payments.some(
+        (p) => p.email === identity.email && p.status === 'COMPLETED'
+      );
+      const trialClaimed = promoClaims.some(
+        (c) => c.type === 'NEWYEAR_2027_TRIAL' && c.email === identity.email
+      );
+      const referralClaimed = promoClaims.some(
+        (c) => c.type === 'REFERRAL_BONUS' && c.email === identity.email
+      );
+      const referralsCompleted = promoClaims.filter(
+        (c) => c.type === 'REFERRAL_BONUS' && c.referrerEmail === identity.email
+      ).length;
+      const trialEligible =
+        promoActive &&
+        !isAdmin &&
+        !trialClaimed &&
+        !hasPriorSub &&
+        !hasPriorPayment &&
+        !hasPreCampaignAccount;
+      const trialIneligibleReason = trialClaimed
+        ? 'You have already claimed your New Year 2027 trial.'
+        : hasPriorSub || hasPriorPayment
+          ? 'Reserved for new accounts with no prior subscription.'
+          : hasPreCampaignAccount
+            ? 'Reserved for new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.'
+            : !promoActive
+              ? 'This New Year 2027 promotion has ended.'
+              : '';
+      const referralEligibleToClaim =
+        promoActive &&
+        !isAdmin &&
+        !referralClaimed &&
+        !hasPriorPayment &&
+        !hasPreCampaignAccount;
+
       res.status(200).json({
         plan: isActivePro ? 'PRO' : 'FREE',
         planId: isAdmin ? 'ADMIN' : activePlanId,
@@ -1867,6 +2006,22 @@ export default async function handler(req: ReqLike, res: ResLike) {
           bdt: balances.bdt,
           usd: balances.usd,
           ledger: myLedger,
+        },
+        promo: {
+          active: promoActive,
+          code: NEWYEAR_PROMO_CODE,
+          discountPercent: NEWYEAR_DISCOUNT_PERCENT,
+          trialDays: NEWYEAR_TRIAL_DAYS,
+          referralDays: NEWYEAR_REFERRAL_DAYS,
+          startsAt: NEWYEAR_PROMO_START_ISO,
+          endsAt: NEWYEAR_PROMO_END_ISO,
+          trialEligible,
+          trialClaimed,
+          trialIneligibleReason,
+          referralCode: deriveReferralCode(identity.email),
+          referralEligibleToClaim,
+          referralClaimed,
+          referralsCompleted,
         },
         creditPacks: {
           bdt: BDT_TOPUP_PACKS,
@@ -2563,6 +2718,182 @@ export default async function handler(req: ReqLike, res: ResLike) {
         currency: currencyRaw,
         message: `Updated ${targetEmail} ${currencyRaw} wallet to ${currencyRaw === 'USD' ? `$${nextBal}` : `৳${nextBal}`}.`,
       });
+      return;
+    }
+
+    if (action === 'claim-newyear-trial') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      if (!isNewYearPromoActive()) {
+        res.status(400).json({ error: 'The New Year 2027 Gift offer is active from Dec 29, 2026 to Jan 15, 2027.' });
+        return;
+      }
+      const outcome = await runTopupWithMutex(`ny2027-trial:${identity.email}`, async () => {
+        const [claims, subscriptions, payments, usersList] = await Promise.all([
+          readPromoClaims(spreadsheetId, saToken),
+          readSubscriptions(spreadsheetId, saToken),
+          readPayments(spreadsheetId, saToken),
+          readUsersSummary(spreadsheetId, saToken),
+        ]);
+        if (claims.some((c) => c.type === 'NEWYEAR_2027_TRIAL' && c.email === identity.email)) {
+          return { status: 409, body: { error: 'You have already claimed your New Year 2027 7-day Pro trial.' } };
+        }
+        const mine = subscriptions.find((s) => s.email === identity.email);
+        if (mine && isPaidPlanId(mine.plan)) {
+          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior subscription.' } };
+        }
+        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
+          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior payment.' } };
+        }
+        const myUser = usersList.find((u) => u.email === identity.email);
+        if (isPreCampaignUser(myUser)) {
+          return {
+            status: 403,
+            body: { error: 'This New Year gift is reserved for new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
+          };
+        }
+        const now = new Date().toISOString();
+        const expiresAt = computeNextExpiry(mine, NEWYEAR_TRIAL_DAYS);
+        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
+          generateId('PRM'),
+          'NEWYEAR_2027_TRIAL',
+          identity.email,
+          '',
+          '',
+          String(NEWYEAR_TRIAL_DAYS),
+          now,
+        ]);
+        await upsertSubscription(spreadsheetId, saToken, mine, {
+          email: identity.email,
+          plan: 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: 'PROMO',
+          paymentRef: 'NEWYEAR2027-TRIAL',
+          amount: 0,
+          currency: 'USD',
+          expiresAt,
+          updatedAt: now,
+        });
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            expiresAt,
+            message: 'New Year 2027 Gift activated! You now have 7 days of Pro access (no card required).',
+          },
+        };
+      });
+      res.status(outcome.status).json(outcome.body);
+      return;
+    }
+
+    if (action === 'claim-referral') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      if (!isNewYearPromoActive()) {
+        res.status(400).json({ error: 'The New Year 2027 referral bonus is active from Dec 29, 2026 to Jan 15, 2027.' });
+        return;
+      }
+      const rawCode = String(body.referralCode || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '');
+      if (rawCode.length < 6 || rawCode.length > 16) {
+        res.status(400).json({ error: 'Enter a valid friend referral code.' });
+        return;
+      }
+      const outcome = await runTopupWithMutex(`ny2027-ref:${identity.email}`, async () => {
+        const [claims, subscriptions, payments, usersList] = await Promise.all([
+          readPromoClaims(spreadsheetId, saToken),
+          readSubscriptions(spreadsheetId, saToken),
+          readPayments(spreadsheetId, saToken),
+          readUsersSummary(spreadsheetId, saToken),
+        ]);
+        if (claims.some((c) => c.type === 'REFERRAL_BONUS' && c.email === identity.email)) {
+          return { status: 409, body: { error: 'Your account has already redeemed a friend referral bonus.' } };
+        }
+        const myUser = usersList.find((u) => u.email === identity.email);
+        if (isPreCampaignUser(myUser)) {
+          return {
+            status: 403,
+            body: { error: 'Referral bonuses apply to new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
+          };
+        }
+        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
+          return { status: 403, body: { error: 'Referral bonuses are for new accounts with no prior payment.' } };
+        }
+        const referrer = usersList.find((u) => deriveReferralCode(u.email) === rawCode);
+        if (!referrer) {
+          return { status: 404, body: { error: 'Referral code not found. Double-check the link from your friend.' } };
+        }
+        if (referrer.email === identity.email) {
+          return { status: 400, body: { error: 'You cannot use your own referral code.' } };
+        }
+        const isCircular = claims.some(
+          (c) =>
+            c.type === 'REFERRAL_BONUS' &&
+            c.email === referrer.email &&
+            c.referrerEmail === identity.email
+        );
+        if (isCircular) {
+          return { status: 400, body: { error: 'Mutual circular referrals are not permitted.' } };
+        }
+        const now = new Date().toISOString();
+        const friendSub = subscriptions.find((s) => s.email === identity.email);
+        const referrerSub = subscriptions.find((s) => s.email === referrer.email);
+        const friendExpiresAt = computeNextExpiry(friendSub, NEWYEAR_REFERRAL_DAYS);
+        const referrerExpiresAt = computeNextExpiry(referrerSub, NEWYEAR_REFERRAL_DAYS);
+
+        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
+          generateId('REF'),
+          'REFERRAL_BONUS',
+          identity.email,
+          rawCode,
+          referrer.email,
+          String(NEWYEAR_REFERRAL_DAYS),
+          now,
+        ]);
+
+        const keepFriendPaid = Boolean(friendSub && isSubscriptionCurrentlyActive(friendSub));
+        await upsertSubscription(spreadsheetId, saToken, friendSub, {
+          email: identity.email,
+          plan: keepFriendPaid && friendSub ? friendSub.plan : 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: keepFriendPaid && friendSub ? friendSub.gateway : 'PROMO',
+          paymentRef: keepFriendPaid && friendSub ? friendSub.paymentRef : `REF-${rawCode}`,
+          amount: keepFriendPaid && friendSub ? friendSub.amount : 0,
+          currency: keepFriendPaid && friendSub ? friendSub.currency : 'USD',
+          expiresAt: friendExpiresAt,
+          updatedAt: now,
+        });
+
+        const keepReferrerPaid = Boolean(referrerSub && isSubscriptionCurrentlyActive(referrerSub));
+        await upsertSubscription(spreadsheetId, saToken, referrerSub, {
+          email: referrer.email,
+          plan: keepReferrerPaid && referrerSub ? referrerSub.plan : 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: keepReferrerPaid && referrerSub ? referrerSub.gateway : 'PROMO',
+          paymentRef: keepReferrerPaid && referrerSub ? referrerSub.paymentRef : `REF-HOST-${rawCode}`,
+          amount: keepReferrerPaid && referrerSub ? referrerSub.amount : 0,
+          currency: keepReferrerPaid && referrerSub ? referrerSub.currency : 'USD',
+          expiresAt: referrerExpiresAt,
+          updatedAt: now,
+        });
+
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            expiresAt: friendExpiresAt,
+            message: 'Bonus applied! Both you and your friend received +7 days of Free Pro.',
+          },
+        };
+      });
+      res.status(outcome.status).json(outcome.body);
       return;
     }
   } catch (err) {
