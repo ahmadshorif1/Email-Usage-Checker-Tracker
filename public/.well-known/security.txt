@@ -1,0 +1,5 @@
+Contact: mailto:support@newmail.store
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, bn
+Canonical: https://www.newmail.store/.well-known/security.txt
+Policy: https://www.newmail.store/terms-of-service.html

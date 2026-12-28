@@ -1,0 +1,31 @@
+{
+  "name": "NewMail.store — Email Checker, Team Tracker & OTP Inbox",
+  "short_name": "NewMail.store",
+  "description": "Verify email availability by sector, prevent duplicates, track team work hours, and receive OTP codes via @newmail.store or temp mail.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/favicon-48x48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

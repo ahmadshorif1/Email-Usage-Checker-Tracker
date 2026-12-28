@@ -193,10 +193,10 @@ export const SupportView: React.FC<SupportViewProps> = ({
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
                 Free and Pro users can reach us anytime by email at{' '}
                 <a
-                  href="mailto:ahmadshorif00001@gmail.com"
+                  href="mailto:support@newmail.store"
                   className="font-semibold text-blue-700 hover:underline"
                 >
-                  ahmadshorif00001@gmail.com
+                  support@newmail.store
                 </a>
                 . Business / Agency plans unlock fast in-app priority ticket submission and live status tracking.
               </p>
@@ -212,7 +212,7 @@ export const SupportView: React.FC<SupportViewProps> = ({
               View Business / Agency Plans
             </button>
             <a
-              href="mailto:ahmadshorif00001@gmail.com?subject=NewMail.store%20Support"
+              href="mailto:support@newmail.store?subject=NewMail.store%20Support"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Mail className="h-3.5 w-3.5" />

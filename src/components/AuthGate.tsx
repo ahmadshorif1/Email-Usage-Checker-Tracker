@@ -452,7 +452,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 },
                 {
                   q: 'How do I contact support or request a refund?',
-                  a: 'Business / Agency teams can open Priority Support tickets directly inside the app. Anyone can also email the administrator at ahmadshorif00001@gmail.com for support or billing assistance within 7 days of a duplicate/failed charge.',
+                  a: 'Business / Agency teams can open Priority Support tickets directly inside the app. Anyone can also email the administrator at support@newmail.store for support or billing assistance within 7 days of a duplicate/failed charge.',
                 },
               ].map((item) => (
                 <div
@@ -477,10 +477,10 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             <p>
               Payments secured by Polar.sh (USD) &amp; UddoktaPay (BDT) &middot; Support:{' '}
               <a
-                href="mailto:ahmadshorif00001@gmail.com"
+                href="mailto:support@newmail.store"
                 className="font-medium text-blue-700 hover:underline"
               >
-                ahmadshorif00001@gmail.com
+                support@newmail.store
               </a>
             </p>
           </div>
