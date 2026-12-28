@@ -107,6 +107,14 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
 
     if (action === 'messages') {
+      const listRes = await fetch(
+        `${GM_BASE}?f=get_email_list&offset=0&sid_token=${encodeURIComponent(sidToken)}`
+      );
+      const listPayload = (await listRes.json().catch(() => ({}))) as { list?: unknown[] };
+      if (listRes.ok && Array.isArray(listPayload?.list)) {
+        res.status(200).json(listPayload);
+        return;
+      }
       const upstream = await fetch(
         `${GM_BASE}?f=check_email&seq=0&sid_token=${encodeURIComponent(sidToken)}`
       );

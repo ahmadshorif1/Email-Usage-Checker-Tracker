@@ -191,6 +191,16 @@ export async function fetchTempMailMessages(token: string): Promise<TempMailMess
       headers: { Authorization: `Bearer ${token}` },
     },
     async () => {
+      const listRes = await fetch(
+        `${GM_BASE}?f=get_email_list&offset=0&sid_token=${encodeURIComponent(token)}`
+      );
+      if (listRes.status === 401) {
+        throw new Error('MAILBOX_EXPIRED');
+      }
+      if (listRes.ok) {
+        const listJson = (await listRes.json().catch(() => ({}))) as GmCheckResponse;
+        if (Array.isArray(listJson?.list)) return listJson;
+      }
       const res = await fetch(
         `${GM_BASE}?f=check_email&seq=0&sid_token=${encodeURIComponent(token)}`
       );
@@ -503,7 +513,7 @@ export const CUSTOM_DOMAIN_SQL_STATEMENTS = [
 export const CLOUDFLARE_WORKER_TEMPLATE = `// Cloudflare Email Worker + D1 v3 (Free Tier) — Receive-Only Multi-Domain Team Inbox + Auto-Cleanup
 // 1. Bind D1 database inbox_db as INBOX_DB
 // 2. Keep secret variable INBOX_API_KEY in Worker Settings (Type: Secret)
-// 3. Optional plain variable RETENTION_DAYS (default: 14) for automatic old-OTP deletion
+// 3. Optional plain variable RETENTION_DAYS (default: 7) for automatic old-OTP deletion
 // 4. Run the CREATE TABLE / CREATE INDEX statements in D1 Console once
 // 5. Route Catch-All (*@domain.com) for each domain in Cloudflare Email Routing -> this Worker
 // 6. Add a Cron Trigger (e.g. "0 3 * * *" daily at 03:00 UTC) under Worker Settings -> Triggers
@@ -531,8 +541,8 @@ export default {
 
   // Scheduled Cron Trigger: automatically purge expired OTP emails to protect privacy & D1 free-tier quota
   async scheduled(_event, env) {
-    const rawDays = Number(env.RETENTION_DAYS || 14);
-    const retentionDays = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 365 ? Math.round(rawDays) : 14;
+    const rawDays = Number(env.RETENTION_DAYS || 7);
+    const retentionDays = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 365 ? Math.round(rawDays) : 7;
     const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
     await env.INBOX_DB.prepare('DELETE FROM emails WHERE received_at < ?').bind(cutoffIso).run();
   },

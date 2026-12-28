@@ -49,8 +49,8 @@ export const CustomDomainAdminView: React.FC<CustomDomainAdminViewProps> = ({
         </p>
         <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-700">
           <li>Add each extra domain (e.g. <span className="font-mono">domain2.com</span>, <span className="font-mono">domain3.com</span>) to Cloudflare and set <strong>Email Routing → Catch-all address → Send to Worker</strong> (receive-only, no outbound SMTP).</li>
-          <li>In Vercel Environment Variables, add <span className="font-mono">CUSTOM_INBOX_DOMAINS=newmail.store,domain2.com,domain3.com</span> (primary brand domain first). Optional daily safety caps: <span className="font-mono">FREE_DAILY_MAILBOX_LIMIT=5</span>, <span className="font-mono">PRO_DAILY_MAILBOX_LIMIT=50</span>, <span className="font-mono">BUSINESS_DAILY_MAILBOX_LIMIT=150</span>.</li>
-          <li>Update your Cloudflare Worker with the <strong>v3 script below</strong>, run the <span className="font-mono">idx_emails_received_at</span> index SQL in D1, add a daily <strong>Cron Trigger</strong> (<span className="font-mono">0 3 * * *</span>), and optionally set <span className="font-mono">RETENTION_DAYS=14</span> so old OTP emails auto-delete cleanly.</li>
+          <li>In Vercel Environment Variables, add <span className="font-mono">CUSTOM_INBOX_DOMAINS=newmail.store,domain2.com,domain3.com</span> (primary brand domain first). Paid <strong>Pro / Business</strong> plans &amp; Admins are <strong>unlimited</strong>; Free plan daily safety cap defaults to <span className="font-mono">FREE_DAILY_MAILBOX_LIMIT=5</span>.</li>
+          <li>Update your Cloudflare Worker with the <strong>v3 script below</strong>, run the <span className="font-mono">idx_emails_received_at</span> index SQL in D1, add a daily <strong>Cron Trigger</strong> (<span className="font-mono">0 3 * * *</span>), and optionally set <span className="font-mono">RETENTION_DAYS=7</span> so OTP emails stay available for 7 days before auto-deleting.</li>
         </ol>
       </section>
 

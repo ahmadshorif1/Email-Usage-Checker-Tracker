@@ -129,9 +129,23 @@ export const CustomDomainInbox: React.FC<CustomDomainInboxProps> = ({
         const idToken = await getFirebaseIdToken();
         if (!idToken) return;
         const list = await fetchCustomInboxMessages(idToken, address);
-        setMessages(list);
+        setMessages((prev) => {
+          if (!silent) return list;
+          if (list.length === 0 && prev.length > 0) return prev;
+          const byId = new Map<string, CustomDomainMessage>();
+          for (const item of prev) byId.set(item.id, item);
+          for (const item of list) byId.set(item.id, item);
+          const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+          return Array.from(byId.values())
+            .filter((m) => {
+              const ts = Date.parse(m.receivedAt);
+              return !Number.isFinite(ts) || ts >= cutoff;
+            })
+            .sort((a, b) => (Date.parse(b.receivedAt) || 0) - (Date.parse(a.receivedAt) || 0));
+        });
         setSelectedMsg((prev) => {
           if (prev && list.some((m) => m.id === prev.id)) return prev;
+          if (silent && prev) return prev;
           return list[0] || null;
         });
       } catch (err) {

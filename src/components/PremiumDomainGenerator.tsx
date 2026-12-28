@@ -118,9 +118,23 @@ export const PremiumDomainGenerator: React.FC<PremiumDomainGeneratorProps> = ({
         const idToken = await getFirebaseIdToken();
         if (!idToken) return;
         const list = await fetchCustomInboxMessages(idToken, address);
-        setMessages(list);
+        setMessages((prev) => {
+          if (!silent) return list;
+          if (list.length === 0 && prev.length > 0) return prev;
+          const byId = new Map<string, CustomDomainMessage>();
+          for (const item of prev) byId.set(item.id, item);
+          for (const item of list) byId.set(item.id, item);
+          const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+          return Array.from(byId.values())
+            .filter((m) => {
+              const ts = Date.parse(m.receivedAt);
+              return !Number.isFinite(ts) || ts >= cutoff;
+            })
+            .sort((a, b) => (Date.parse(b.receivedAt) || 0) - (Date.parse(a.receivedAt) || 0));
+        });
         setSelectedMsg((prev) => {
           if (prev && list.some((m) => m.id === prev.id)) return prev;
+          if (silent && prev) return prev;
           return list[0] || null;
         });
       } catch (err) {
@@ -425,13 +439,17 @@ export const PremiumDomainGenerator: React.FC<PremiumDomainGeneratorProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600">
                 <span>
-                  <strong className="text-slate-800">Safety Notice:</strong> Receive-only QA/testing &amp; team OTP inbox. Never use these addresses for banking, payments, crypto, or critical personal accounts. Messages auto-delete after the retention period, and workspace admins retain technical oversight for abuse prevention.
+                  <strong className="text-slate-800">Safety Notice:</strong> Receive-only QA/testing &amp; team OTP inbox. Never use these addresses for banking, payments, crypto, or critical personal accounts. Messages remain available for 7 days before auto-deletion, and workspace admins retain technical oversight for abuse prevention.
                 </span>
-                {!isAdmin && dailyLimit !== null && (
+                {isPaid ? (
+                  <span className="shrink-0 font-mono font-semibold text-emerald-700">
+                    Unlimited
+                  </span>
+                ) : dailyLimit !== null ? (
                   <span className="shrink-0 font-mono font-semibold text-slate-700">
                     Limit: {dailyLimit}/24h
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
 

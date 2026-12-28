@@ -195,19 +195,13 @@ function getFreeMailboxLimit(): number {
   return n;
 }
 
-function getDailyMailboxLimit(tier: 'FREE' | 'PRO' | 'BUSINESS'): number {
-  const parseCap = (raw: string | undefined, fallback: number, max: number) => {
-    const n = Math.round(Number(raw));
-    if (!Number.isFinite(n) || n < 1 || n > max) return fallback;
-    return n;
-  };
-  if (tier === 'BUSINESS') {
-    return parseCap(process.env.BUSINESS_DAILY_MAILBOX_LIMIT, 150, 2000);
+function getDailyMailboxLimit(tier: 'FREE' | 'PRO' | 'BUSINESS'): number | null {
+  if (tier === 'BUSINESS' || tier === 'PRO') {
+    return null; // Unlimited for all active Paid / Subscribed users
   }
-  if (tier === 'PRO') {
-    return parseCap(process.env.PRO_DAILY_MAILBOX_LIMIT, 50, 1000);
-  }
-  return parseCap(process.env.FREE_DAILY_MAILBOX_LIMIT, 5, 100);
+  const n = Math.round(Number(process.env.FREE_DAILY_MAILBOX_LIMIT));
+  if (!Number.isFinite(n) || n < 1 || n > 100) return 5;
+  return n;
 }
 
 function base64UrlEncode(input: Buffer | string): string {
@@ -461,7 +455,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
         isAdmin,
         planTier: isPro ? 'PRO' : 'FREE',
         freeMailboxLimit,
-        dailyMailboxLimit: isAdmin ? null : dailyMailboxLimit,
+        dailyMailboxLimit: isAdmin || isPro ? null : dailyMailboxLimit,
         mailboxes: Array.isArray(payload.mailboxes) ? payload.mailboxes : [],
       });
       return;
@@ -531,37 +525,37 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const ownerEmail = isAdmin && body.ownerEmail ? normalizeEmail(body.ownerEmail) : actorEmail;
       const visibility = (isAdmin || isPro) && body.visibility === 'PRIVATE' ? 'PRIVATE' : 'SHARED';
 
-      // Abuse-prevention caps for non-admins (never blocks opening/reusing an existing address)
-      if (!isAdmin && cachedMailboxes) {
+      // Abuse-prevention caps apply to FREE users only (Paid Pro/Business & Admins are unlimited)
+      if (!isAdmin && !isPro && cachedMailboxes) {
         const alreadyExists = cachedMailboxes.some((m) => normalizeEmail(m.address) === address);
         if (!alreadyExists) {
-          if (!isPro) {
-            const ownedCount = cachedMailboxes.filter(
-              (m) => normalizeEmail(m.ownerEmail) === actorEmail
-            ).length;
-            if (ownedCount >= freeMailboxLimit) {
-              res.status(402).json({
-                code: 'PLAN_LIMIT',
-                limit: freeMailboxLimit,
-                error: `Free plan allows up to ${freeMailboxLimit} @${domain} addresses. Upgrade to Pro for unlimited & private mailboxes.`,
+          const ownedCount = cachedMailboxes.filter(
+            (m) => normalizeEmail(m.ownerEmail) === actorEmail
+          ).length;
+          if (ownedCount >= freeMailboxLimit) {
+            res.status(402).json({
+              code: 'PLAN_LIMIT',
+              limit: freeMailboxLimit,
+              error: `Free plan allows up to ${freeMailboxLimit} @${domain} addresses. Upgrade to Pro for unlimited & private mailboxes.`,
+            });
+            return;
+          }
+
+          if (dailyMailboxLimit !== null) {
+            const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+            const createdLast24h = cachedMailboxes.filter((m) => {
+              if (normalizeEmail(m.ownerEmail) !== actorEmail) return false;
+              const ts = Date.parse(String(m.createdAt || ''));
+              return Number.isFinite(ts) && ts >= cutoffMs;
+            }).length;
+            if (createdLast24h >= dailyMailboxLimit) {
+              res.status(429).json({
+                code: 'DAILY_RATE_LIMIT',
+                limit: dailyMailboxLimit,
+                error: `Daily safety limit reached (${dailyMailboxLimit} new addresses per 24 hours). You can still open existing addresses or try again later.`,
               });
               return;
             }
-          }
-
-          const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
-          const createdLast24h = cachedMailboxes.filter((m) => {
-            if (normalizeEmail(m.ownerEmail) !== actorEmail) return false;
-            const ts = Date.parse(String(m.createdAt || ''));
-            return Number.isFinite(ts) && ts >= cutoffMs;
-          }).length;
-          if (createdLast24h >= dailyMailboxLimit) {
-            res.status(429).json({
-              code: 'DAILY_RATE_LIMIT',
-              limit: dailyMailboxLimit,
-              error: `Daily safety limit reached (${dailyMailboxLimit} new addresses per 24 hours). You can still open existing addresses or try again later.`,
-            });
-            return;
           }
         }
       }

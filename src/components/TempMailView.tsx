@@ -24,6 +24,88 @@ import { PlanTier, SheetUser } from '../types';
 import { PremiumDomainGenerator } from './PremiumDomainGenerator';
 
 const TEMP_ACCOUNT_STORAGE_KEY = 'email_tracker_temp_mail_account_v2';
+const TEMP_INBOX_CACHE_KEY = 'email_tracker_temp_mail_inbox_v3';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface CachedTempInbox {
+  account: TempMailAccount;
+  messages: TempMailMessageSummary[];
+  details: Record<string, TempMailMessageDetail>;
+  savedAt: string;
+  upstreamExpired?: boolean;
+}
+
+function pruneExpiredMessages<T extends { createdAt: string }>(items: T[]): T[] {
+  const cutoffMs = Date.now() - SEVEN_DAYS_MS;
+  return items.filter((item) => {
+    const ts = Date.parse(item.createdAt);
+    return !Number.isFinite(ts) || ts >= cutoffMs;
+  });
+}
+
+function loadCachedInbox(): CachedTempInbox | null {
+  try {
+    const raw = window.localStorage.getItem(TEMP_INBOX_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CachedTempInbox>;
+      if (parsed?.account?.address && parsed?.account?.token) {
+        const savedMs = Date.parse(String(parsed.savedAt || parsed.account.createdAt || ''));
+        if (Number.isFinite(savedMs) && Date.now() - savedMs > SEVEN_DAYS_MS) {
+          window.localStorage.removeItem(TEMP_INBOX_CACHE_KEY);
+          return null;
+        }
+        const msgs = Array.isArray(parsed.messages) ? pruneExpiredMessages(parsed.messages) : [];
+        const details: Record<string, TempMailMessageDetail> = {};
+        if (parsed.details && typeof parsed.details === 'object') {
+          for (const [k, v] of Object.entries(parsed.details)) {
+            if (v && typeof v === 'object') details[k] = v;
+          }
+        }
+        return {
+          account: parsed.account,
+          messages: msgs,
+          details,
+          savedAt: parsed.savedAt || parsed.account.createdAt || new Date().toISOString(),
+          upstreamExpired: Boolean(parsed.upstreamExpired),
+        };
+      }
+    }
+    // Seamless fallback migration from old sessionStorage key
+    const legacy = window.sessionStorage.getItem(TEMP_ACCOUNT_STORAGE_KEY);
+    if (legacy) {
+      const acc = JSON.parse(legacy) as TempMailAccount;
+      if (acc?.address && acc?.token) {
+        return {
+          account: acc,
+          messages: [],
+          details: {},
+          savedAt: acc.createdAt || new Date().toISOString(),
+          upstreamExpired: false,
+        };
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function mergeTempMessages(
+  existing: TempMailMessageSummary[],
+  incoming: TempMailMessageSummary[]
+): TempMailMessageSummary[] {
+  const byId = new Map<string, TempMailMessageSummary>();
+  for (const item of existing) {
+    byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    const prev = byId.get(item.id);
+    byId.set(item.id, prev ? { ...prev, ...item, seen: prev.seen || item.seen } : item);
+  }
+  return pruneExpiredMessages(Array.from(byId.values())).sort(
+    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  );
+}
 
 interface TempMailViewProps {
   currentUser?: SheetUser;
@@ -41,16 +123,19 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
   const [domains, setDomains] = useState<string[]>([]);
   const [selectedDomain, setSelectedDomain] = useState('');
   const [customPrefix, setCustomPrefix] = useState('');
-  const [account, setAccount] = useState<TempMailAccount | null>(() => {
-    try {
-      const raw = window.sessionStorage.getItem(TEMP_ACCOUNT_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as TempMailAccount) : null;
-    } catch {
-      return null;
-    }
+  const initialCache = React.useMemo(() => loadCachedInbox(), []);
+  const [account, setAccount] = useState<TempMailAccount | null>(initialCache?.account || null);
+  const [messages, setMessages] = useState<TempMailMessageSummary[]>(initialCache?.messages || []);
+  const [messageDetails, setMessageDetails] = useState<Record<string, TempMailMessageDetail>>(
+    initialCache?.details || {}
+  );
+  const [upstreamExpired, setUpstreamExpired] = useState<boolean>(
+    Boolean(initialCache?.upstreamExpired)
+  );
+  const [selectedMessage, setSelectedMessage] = useState<TempMailMessageDetail | null>(() => {
+    const first = initialCache?.messages?.[0];
+    return first && initialCache?.details?.[first.id] ? initialCache.details[first.id] : null;
   });
-  const [messages, setMessages] = useState<TempMailMessageSummary[]>([]);
-  const [selectedMessage, setSelectedMessage] = useState<TempMailMessageDetail | null>(null);
   const [isLoadingDomains, setIsLoadingDomains] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -90,27 +175,46 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
 
   useEffect(() => {
     try {
-      if (account) window.sessionStorage.setItem(TEMP_ACCOUNT_STORAGE_KEY, JSON.stringify(account));
-      else window.sessionStorage.removeItem(TEMP_ACCOUNT_STORAGE_KEY);
+      if (account) {
+        const payload: CachedTempInbox = {
+          account,
+          messages: pruneExpiredMessages(messages),
+          details: messageDetails,
+          savedAt: account.createdAt || new Date().toISOString(),
+          upstreamExpired,
+        };
+        window.localStorage.setItem(TEMP_INBOX_CACHE_KEY, JSON.stringify(payload));
+        window.sessionStorage.setItem(TEMP_ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+      } else {
+        window.localStorage.removeItem(TEMP_INBOX_CACHE_KEY);
+        window.sessionStorage.removeItem(TEMP_ACCOUNT_STORAGE_KEY);
+      }
     } catch {
       // Ignore storage errors
     }
-  }, [account]);
+  }, [account, messages, messageDetails, upstreamExpired]);
 
   const refreshInbox = useCallback(
     async (silent = false) => {
-      if (!account) return;
+      if (!account || upstreamExpired) return;
       if (!silent) setIsRefreshing(true);
       try {
         const list = await fetchTempMailMessages(account.token);
-        setMessages(list);
+        setUpstreamExpired(false);
+        setMessages((prev) => {
+          const merged = mergeTempMessages(prev, list);
+          return merged;
+        });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Try again.';
         if (msg === 'MAILBOX_EXPIRED' || msg.includes('401')) {
-          setAccount(null);
-          setMessages([]);
-          setSelectedMessage(null);
-          onNotify('info', 'Mailbox expired', 'That temporary inbox expired. Create a new one to continue.');
+          // Keep account & all received OTP messages visible for 7 days instead of wiping them
+          setUpstreamExpired(true);
+          onNotify(
+            'info',
+            'Mailbox session ended upstream',
+            'Your received OTP messages remain saved and readable here for 7 days.'
+          );
           return;
         }
         if (!silent) {
@@ -120,18 +224,18 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
         if (!silent) setIsRefreshing(false);
       }
     },
-    [account, onNotify]
+    [account, upstreamExpired, onNotify]
   );
 
   useEffect(() => {
-    if (!account) return;
+    if (!account || upstreamExpired) return;
     refreshInbox(true);
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
       refreshInbox(true);
     }, 10000);
     return () => window.clearInterval(id);
-  }, [account, autoRefresh, refreshInbox]);
+  }, [account, upstreamExpired, autoRefresh, refreshInbox]);
 
   const handleCreateMailbox = async (useRandomPrefix = false) => {
     const domain = selectedDomain || domains[0];
@@ -144,7 +248,9 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
       const next = await createTempMailAccount(domain, useRandomPrefix ? '' : customPrefix);
       setAccount(next);
       setMessages([]);
+      setMessageDetails({});
       setSelectedMessage(null);
+      setUpstreamExpired(false);
       setCustomPrefix('');
       onNotify('success', 'Temporary Email Ready', next.address);
     } catch (err) {
@@ -159,23 +265,42 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
     const current = account;
     setAccount(null);
     setMessages([]);
+    setMessageDetails({});
     setSelectedMessage(null);
+    setUpstreamExpired(false);
     try {
       await deleteTempMailAccount(current.token, current.id);
     } catch {
       // Even if remote delete fails, local session is cleared cleanly
     }
-    onNotify('info', 'Mailbox closed', 'Temporary inbox cleared from this session.');
+    onNotify('info', 'Mailbox closed', 'Temporary inbox cleared from this browser.');
   };
 
   const handleOpenMessage = async (msg: TempMailMessageSummary) => {
     if (!account) return;
+    const cached = messageDetails[msg.id];
+    if (cached) {
+      setSelectedMessage(cached);
+      return;
+    }
+    if (upstreamExpired) {
+      setSelectedMessage({
+        ...msg,
+        text: msg.intro || '(Full message body unavailable because the temporary session expired upstream.)',
+      });
+      return;
+    }
     setIsOpeningMessage(true);
     try {
       const detail = await fetchTempMailMessageDetail(account.token, msg.id);
+      setMessageDetails((prev) => ({ ...prev, [msg.id]: detail }));
       setSelectedMessage(detail);
     } catch (err) {
-      onNotify('error', 'Unable to open email', err instanceof Error ? err.message : 'Try again.');
+      setSelectedMessage({
+        ...msg,
+        text: msg.intro || '(Unable to load full message body right now.)',
+      });
+      onNotify('error', 'Unable to open full email', err instanceof Error ? err.message : 'Try again.');
     } finally {
       setIsOpeningMessage(false);
     }
@@ -213,7 +338,10 @@ export const TempMailView: React.FC<TempMailViewProps> = ({
         {account ? (
           <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-blue-800">Active Temporary Address</p>
+              <p className="text-xs font-medium text-blue-800">
+                Active Temporary Address · Messages saved for 7 days
+                {upstreamExpired ? ' (session ended upstream)' : ''}
+              </p>
               <p className="mt-0.5 truncate font-mono text-sm font-bold text-slate-900">
                 {account.address}
               </p>
