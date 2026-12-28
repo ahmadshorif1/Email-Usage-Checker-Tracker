@@ -52,6 +52,18 @@ function formatMoney(amount: number, currency: WalletCurrency): string {
     : `৳${Number.isInteger(num) ? num.toLocaleString('en-US') : num.toFixed(2)}`;
 }
 
+function formatDaysRemaining(expiresAt: string): string | null {
+  if (!expiresAt) return null;
+  const diffMs = Date.parse(expiresAt) - Date.now();
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
+  const totalHours = Math.ceil(diffMs / (1000 * 60 * 60));
+  if (totalHours < 24) {
+    return `${totalHours} ${totalHours === 1 ? 'hour' : 'hours'} left`;
+  }
+  const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  return `${days} ${days === 1 ? 'day' : 'days'} left`;
+}
+
 function buildFallbackPlans(bdt: number, usd: number, freeMailboxLimit: number): PlanConfig[] {
   return [
     {
@@ -478,6 +490,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
             >
               {isAdmin ? 'Full Access' : status?.status || 'FREE'}
             </span>
+            {!isAdmin && status?.plan === 'PRO' && status.expiresAt && (() => {
+              const remainingLabel = formatDaysRemaining(status.expiresAt);
+              return remainingLabel ? (
+                <span className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 tabular-nums">
+                  {remainingLabel}
+                </span>
+              ) : null;
+            })()}
           </div>
           <p className="text-xs text-slate-500">
             {isAdmin
@@ -573,8 +593,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       <Users className="h-3.5 w-3.5" aria-hidden="true" />
                       Gift 2 · Invite a Friend
                     </p>
-                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
-                      {promo.referralsCompleted} rewarded
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap tabular-nums">
+                      {promo.referralsCompleted} rewarded · +{promo.referralsCompleted * promo.referralDays}d
                     </span>
                   </div>
                   <p className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -640,6 +660,16 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       >
                         {promo.referralCode}
                       </button>
+                    </p>
+                  )}
+                  {promo.referralClaimed && (
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      Total referral bonus counted: +{(promo.referralsCompleted + 1) * promo.referralDays} days
+                    </p>
+                  )}
+                  {!promo.referralClaimed && promo.referralsCompleted > 0 && (
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      Total referral bonus counted: +{promo.referralsCompleted * promo.referralDays} days
                     </p>
                   )}
                 </div>

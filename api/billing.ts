@@ -986,7 +986,8 @@ function parseSubscriptions(rows: string[][]): SubscriptionRow[] {
         gatewayRaw === 'UDDOKTAPAY' ||
         gatewayRaw === 'POLAR' ||
         gatewayRaw === 'WALLET' ||
-        gatewayRaw === 'ADMIN'
+        gatewayRaw === 'ADMIN' ||
+        gatewayRaw === 'PROMO'
           ? gatewayRaw
           : '';
       return {
@@ -2542,6 +2543,182 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return;
     }
 
+    if (action === 'claim-newyear-trial') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      if (!isNewYearPromoActive()) {
+        res.status(400).json({ error: 'The New Year 2027 Gift offer is active from Dec 29, 2026 to Jan 15, 2027.' });
+        return;
+      }
+      const outcome = await runTopupWithMutex(`ny2027-trial:${identity.email}`, async () => {
+        const [claims, subscriptions, payments, usersList] = await Promise.all([
+          readPromoClaims(spreadsheetId, saToken),
+          readSubscriptions(spreadsheetId, saToken),
+          readPayments(spreadsheetId, saToken),
+          readUsersSummary(spreadsheetId, saToken),
+        ]);
+        if (claims.some((c) => c.type === 'NEWYEAR_2027_TRIAL' && c.email === identity.email)) {
+          return { status: 409, body: { error: 'You have already claimed your New Year 2027 7-day Pro trial.' } };
+        }
+        const mine = subscriptions.find((s) => s.email === identity.email);
+        if (mine && isPaidPlanId(mine.plan)) {
+          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior subscription.' } };
+        }
+        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
+          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior payment.' } };
+        }
+        const myUser = usersList.find((u) => u.email === identity.email);
+        if (isPreCampaignUser(myUser)) {
+          return {
+            status: 403,
+            body: { error: 'This New Year gift is reserved for new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
+          };
+        }
+        const now = new Date().toISOString();
+        const expiresAt = computeNextExpiry(mine, NEWYEAR_TRIAL_DAYS);
+        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
+          generateId('PRM'),
+          'NEWYEAR_2027_TRIAL',
+          identity.email,
+          '',
+          '',
+          String(NEWYEAR_TRIAL_DAYS),
+          now,
+        ]);
+        await upsertSubscription(spreadsheetId, saToken, mine, {
+          email: identity.email,
+          plan: 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: 'PROMO',
+          paymentRef: 'NEWYEAR2027-TRIAL',
+          amount: 0,
+          currency: 'USD',
+          expiresAt,
+          updatedAt: now,
+        });
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            expiresAt,
+            message: 'New Year 2027 Gift activated! You now have 7 days of Pro access (no card required).',
+          },
+        };
+      });
+      res.status(outcome.status).json(outcome.body);
+      return;
+    }
+
+    if (action === 'claim-referral') {
+      if (req.method !== 'POST') {
+        res.status(405).json({ error: 'Method not allowed.' });
+        return;
+      }
+      if (!isNewYearPromoActive()) {
+        res.status(400).json({ error: 'The New Year 2027 referral bonus is active from Dec 29, 2026 to Jan 15, 2027.' });
+        return;
+      }
+      const rawCode = String(body.referralCode || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '');
+      if (rawCode.length < 6 || rawCode.length > 16) {
+        res.status(400).json({ error: 'Enter a valid friend referral code.' });
+        return;
+      }
+      const outcome = await runTopupWithMutex(`ny2027-ref:${identity.email}`, async () => {
+        const [claims, subscriptions, payments, usersList] = await Promise.all([
+          readPromoClaims(spreadsheetId, saToken),
+          readSubscriptions(spreadsheetId, saToken),
+          readPayments(spreadsheetId, saToken),
+          readUsersSummary(spreadsheetId, saToken),
+        ]);
+        if (claims.some((c) => c.type === 'REFERRAL_BONUS' && c.email === identity.email)) {
+          return { status: 409, body: { error: 'Your account has already redeemed a friend referral bonus.' } };
+        }
+        const myUser = usersList.find((u) => u.email === identity.email);
+        if (isPreCampaignUser(myUser)) {
+          return {
+            status: 403,
+            body: { error: 'Referral bonuses apply to new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
+          };
+        }
+        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
+          return { status: 403, body: { error: 'Referral bonuses are for new accounts with no prior payment.' } };
+        }
+        const referrer = usersList.find((u) => deriveReferralCode(u.email) === rawCode);
+        if (!referrer) {
+          return { status: 404, body: { error: 'Referral code not found. Double-check the link from your friend.' } };
+        }
+        if (referrer.email === identity.email) {
+          return { status: 400, body: { error: 'You cannot use your own referral code.' } };
+        }
+        const isCircular = claims.some(
+          (c) =>
+            c.type === 'REFERRAL_BONUS' &&
+            c.email === referrer.email &&
+            c.referrerEmail === identity.email
+        );
+        if (isCircular) {
+          return { status: 400, body: { error: 'Mutual circular referrals are not permitted.' } };
+        }
+        const now = new Date().toISOString();
+        const friendSub = subscriptions.find((s) => s.email === identity.email);
+        const referrerSub = subscriptions.find((s) => s.email === referrer.email);
+        const friendExpiresAt = computeNextExpiry(friendSub, NEWYEAR_REFERRAL_DAYS);
+        const referrerExpiresAt = computeNextExpiry(referrerSub, NEWYEAR_REFERRAL_DAYS);
+
+        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
+          generateId('REF'),
+          'REFERRAL_BONUS',
+          identity.email,
+          rawCode,
+          referrer.email,
+          String(NEWYEAR_REFERRAL_DAYS),
+          now,
+        ]);
+
+        const keepFriendPaid = Boolean(friendSub && isSubscriptionCurrentlyActive(friendSub));
+        await upsertSubscription(spreadsheetId, saToken, friendSub, {
+          email: identity.email,
+          plan: keepFriendPaid && friendSub ? friendSub.plan : 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: keepFriendPaid && friendSub ? friendSub.gateway : 'PROMO',
+          paymentRef: keepFriendPaid && friendSub ? friendSub.paymentRef : `REF-${rawCode}`,
+          amount: keepFriendPaid && friendSub ? friendSub.amount : 0,
+          currency: keepFriendPaid && friendSub ? friendSub.currency : 'USD',
+          expiresAt: friendExpiresAt,
+          updatedAt: now,
+        });
+
+        const keepReferrerPaid = Boolean(referrerSub && isSubscriptionCurrentlyActive(referrerSub));
+        await upsertSubscription(spreadsheetId, saToken, referrerSub, {
+          email: referrer.email,
+          plan: keepReferrerPaid && referrerSub ? referrerSub.plan : 'PRO_MONTHLY',
+          status: 'ACTIVE',
+          gateway: keepReferrerPaid && referrerSub ? referrerSub.gateway : 'PROMO',
+          paymentRef: keepReferrerPaid && referrerSub ? referrerSub.paymentRef : `REF-HOST-${rawCode}`,
+          amount: keepReferrerPaid && referrerSub ? referrerSub.amount : 0,
+          currency: keepReferrerPaid && referrerSub ? referrerSub.currency : 'USD',
+          expiresAt: referrerExpiresAt,
+          updatedAt: now,
+        });
+
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            expiresAt: friendExpiresAt,
+            message: 'Bonus applied! Both you and your friend received +7 days of Free Pro.',
+          },
+        };
+      });
+      res.status(outcome.status).json(outcome.body);
+      return;
+    }
+
     // ---- Admin-Only Routes ----
     if (!isAdmin) {
       res.status(403).json({ error: 'Administrator access required.' });
@@ -2721,181 +2898,6 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return;
     }
 
-    if (action === 'claim-newyear-trial') {
-      if (req.method !== 'POST') {
-        res.status(405).json({ error: 'Method not allowed.' });
-        return;
-      }
-      if (!isNewYearPromoActive()) {
-        res.status(400).json({ error: 'The New Year 2027 Gift offer is active from Dec 29, 2026 to Jan 15, 2027.' });
-        return;
-      }
-      const outcome = await runTopupWithMutex(`ny2027-trial:${identity.email}`, async () => {
-        const [claims, subscriptions, payments, usersList] = await Promise.all([
-          readPromoClaims(spreadsheetId, saToken),
-          readSubscriptions(spreadsheetId, saToken),
-          readPayments(spreadsheetId, saToken),
-          readUsersSummary(spreadsheetId, saToken),
-        ]);
-        if (claims.some((c) => c.type === 'NEWYEAR_2027_TRIAL' && c.email === identity.email)) {
-          return { status: 409, body: { error: 'You have already claimed your New Year 2027 7-day Pro trial.' } };
-        }
-        const mine = subscriptions.find((s) => s.email === identity.email);
-        if (mine && isPaidPlanId(mine.plan)) {
-          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior subscription.' } };
-        }
-        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
-          return { status: 403, body: { error: 'This New Year gift is reserved for accounts with no prior payment.' } };
-        }
-        const myUser = usersList.find((u) => u.email === identity.email);
-        if (isPreCampaignUser(myUser)) {
-          return {
-            status: 403,
-            body: { error: 'This New Year gift is reserved for new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
-          };
-        }
-        const now = new Date().toISOString();
-        const expiresAt = computeNextExpiry(mine, NEWYEAR_TRIAL_DAYS);
-        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
-          generateId('PRM'),
-          'NEWYEAR_2027_TRIAL',
-          identity.email,
-          '',
-          '',
-          String(NEWYEAR_TRIAL_DAYS),
-          now,
-        ]);
-        await upsertSubscription(spreadsheetId, saToken, mine, {
-          email: identity.email,
-          plan: 'PRO_MONTHLY',
-          status: 'ACTIVE',
-          gateway: 'PROMO',
-          paymentRef: 'NEWYEAR2027-TRIAL',
-          amount: 0,
-          currency: 'USD',
-          expiresAt,
-          updatedAt: now,
-        });
-        return {
-          status: 200,
-          body: {
-            ok: true,
-            expiresAt,
-            message: 'New Year 2027 Gift activated! You now have 7 days of Pro access (no card required).',
-          },
-        };
-      });
-      res.status(outcome.status).json(outcome.body);
-      return;
-    }
-
-    if (action === 'claim-referral') {
-      if (req.method !== 'POST') {
-        res.status(405).json({ error: 'Method not allowed.' });
-        return;
-      }
-      if (!isNewYearPromoActive()) {
-        res.status(400).json({ error: 'The New Year 2027 referral bonus is active from Dec 29, 2026 to Jan 15, 2027.' });
-        return;
-      }
-      const rawCode = String(body.referralCode || '')
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '');
-      if (rawCode.length < 6 || rawCode.length > 16) {
-        res.status(400).json({ error: 'Enter a valid friend referral code.' });
-        return;
-      }
-      const outcome = await runTopupWithMutex(`ny2027-ref:${identity.email}`, async () => {
-        const [claims, subscriptions, payments, usersList] = await Promise.all([
-          readPromoClaims(spreadsheetId, saToken),
-          readSubscriptions(spreadsheetId, saToken),
-          readPayments(spreadsheetId, saToken),
-          readUsersSummary(spreadsheetId, saToken),
-        ]);
-        if (claims.some((c) => c.type === 'REFERRAL_BONUS' && c.email === identity.email)) {
-          return { status: 409, body: { error: 'Your account has already redeemed a friend referral bonus.' } };
-        }
-        const myUser = usersList.find((u) => u.email === identity.email);
-        if (isPreCampaignUser(myUser)) {
-          return {
-            status: 403,
-            body: { error: 'Referral bonuses apply to new Google accounts registered between Dec 29, 2026 and Jan 15, 2027.' },
-          };
-        }
-        if (payments.some((p) => p.email === identity.email && p.status === 'COMPLETED')) {
-          return { status: 403, body: { error: 'Referral bonuses are for new accounts with no prior payment.' } };
-        }
-        const referrer = usersList.find((u) => deriveReferralCode(u.email) === rawCode);
-        if (!referrer) {
-          return { status: 404, body: { error: 'Referral code not found. Double-check the link from your friend.' } };
-        }
-        if (referrer.email === identity.email) {
-          return { status: 400, body: { error: 'You cannot use your own referral code.' } };
-        }
-        const isCircular = claims.some(
-          (c) =>
-            c.type === 'REFERRAL_BONUS' &&
-            c.email === referrer.email &&
-            c.referrerEmail === identity.email
-        );
-        if (isCircular) {
-          return { status: 400, body: { error: 'Mutual circular referrals are not permitted.' } };
-        }
-        const now = new Date().toISOString();
-        const friendSub = subscriptions.find((s) => s.email === identity.email);
-        const referrerSub = subscriptions.find((s) => s.email === referrer.email);
-        const friendExpiresAt = computeNextExpiry(friendSub, NEWYEAR_REFERRAL_DAYS);
-        const referrerExpiresAt = computeNextExpiry(referrerSub, NEWYEAR_REFERRAL_DAYS);
-
-        await appendRow(spreadsheetId, saToken, TAB_PROMO_CLAIMS, [
-          generateId('REF'),
-          'REFERRAL_BONUS',
-          identity.email,
-          rawCode,
-          referrer.email,
-          String(NEWYEAR_REFERRAL_DAYS),
-          now,
-        ]);
-
-        const keepFriendPaid = Boolean(friendSub && isSubscriptionCurrentlyActive(friendSub));
-        await upsertSubscription(spreadsheetId, saToken, friendSub, {
-          email: identity.email,
-          plan: keepFriendPaid && friendSub ? friendSub.plan : 'PRO_MONTHLY',
-          status: 'ACTIVE',
-          gateway: keepFriendPaid && friendSub ? friendSub.gateway : 'PROMO',
-          paymentRef: keepFriendPaid && friendSub ? friendSub.paymentRef : `REF-${rawCode}`,
-          amount: keepFriendPaid && friendSub ? friendSub.amount : 0,
-          currency: keepFriendPaid && friendSub ? friendSub.currency : 'USD',
-          expiresAt: friendExpiresAt,
-          updatedAt: now,
-        });
-
-        const keepReferrerPaid = Boolean(referrerSub && isSubscriptionCurrentlyActive(referrerSub));
-        await upsertSubscription(spreadsheetId, saToken, referrerSub, {
-          email: referrer.email,
-          plan: keepReferrerPaid && referrerSub ? referrerSub.plan : 'PRO_MONTHLY',
-          status: 'ACTIVE',
-          gateway: keepReferrerPaid && referrerSub ? referrerSub.gateway : 'PROMO',
-          paymentRef: keepReferrerPaid && referrerSub ? referrerSub.paymentRef : `REF-HOST-${rawCode}`,
-          amount: keepReferrerPaid && referrerSub ? referrerSub.amount : 0,
-          currency: keepReferrerPaid && referrerSub ? referrerSub.currency : 'USD',
-          expiresAt: referrerExpiresAt,
-          updatedAt: now,
-        });
-
-        return {
-          status: 200,
-          body: {
-            ok: true,
-            expiresAt: friendExpiresAt,
-            message: 'Bonus applied! Both you and your friend received +7 days of Free Pro.',
-          },
-        };
-      });
-      res.status(outcome.status).json(outcome.body);
-      return;
-    }
   } catch (err) {
     res.status(502).json({
       error: err instanceof Error ? err.message : 'Billing service error.',
