@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   ExternalLink,
   FileSpreadsheet,
@@ -14,8 +16,10 @@ import {
   Mail,
   ShieldAlert,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { PromoCountdown } from './PromoCountdown';
 import { extractSpreadsheetId } from '../lib/validation';
 
 interface SignedOutScreenProps {
@@ -25,7 +29,8 @@ interface SignedOutScreenProps {
 }
 
 const NEWYEAR_PROMO_START_MS = Date.parse('2026-12-28T18:00:00.000Z');
-const NEWYEAR_PROMO_END_MS = Date.parse('2027-01-15T23:59:59.999Z');
+const NEWYEAR_PROMO_END_ISO = '2027-01-15T23:59:59.999Z';
+const NEWYEAR_PROMO_END_MS = Date.parse(NEWYEAR_PROMO_END_ISO);
 const REFERRAL_STORAGE_KEY = 'newmail_referral_code_v1';
 
 export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
@@ -56,6 +61,17 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
     setPromoActive(now >= NEWYEAR_PROMO_START_MS && now <= NEWYEAR_PROMO_END_MS);
   }, []);
 
+  const [copiedCode, setCopiedCode] = useState(false);
+  const handleCopyPromoCode = async () => {
+    try {
+      await navigator.clipboard.writeText('NEWYEAR2027');
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
@@ -77,24 +93,38 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
       </header>
 
       {promoActive && (
-        <div className="border-b border-blue-200 bg-blue-50/90 px-6 py-2.5">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-blue-950">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-blue-800">
-              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <div className="border-b border-blue-950 bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 px-6 py-3 text-white shadow-sm">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-950">
+              <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
               New Year 2027 Gift
             </span>
-            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
-            <span>7 Days Free Pro Trial (No Card Required)</span>
-            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
-            <span>Invite a friend for +7 days each</span>
-            <span className="hidden text-blue-300 sm:inline" aria-hidden="true">•</span>
-            <span>
-              20% off first month with code{' '}
-              <strong className="font-mono font-bold text-blue-900">NEWYEAR2027</strong>
+            <span className="text-sm font-bold text-white">
+              7 Days Free Pro Trial
+              <span className="ml-1 font-normal text-blue-200">(No Card Required)</span>
             </span>
-            <span className="hidden text-blue-300 md:inline" aria-hidden="true">•</span>
-            <span className="text-[11px] font-medium text-blue-800">
-              Valid Dec 29, 2026 – Jan 15, 2027
+            <span className="hidden text-blue-400 sm:inline" aria-hidden="true">|</span>
+            <span className="text-sm font-bold text-emerald-300">
+              Invite a Friend = +7 Days Each
+            </span>
+            <span className="hidden text-blue-400 md:inline" aria-hidden="true">|</span>
+            <span className="text-sm font-medium text-blue-100">
+              20% Off First Month:{' '}
+              <button
+                type="button"
+                onClick={handleCopyPromoCode}
+                className="ml-1 inline-flex items-center gap-1 rounded border border-amber-300/60 bg-white/10 px-2 py-0.5 font-mono text-sm font-extrabold tracking-wider text-amber-300 hover:bg-white/20"
+              >
+                NEWYEAR2027
+                {copiedCode ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </span>
+            <span className="text-xs font-semibold text-blue-200">
+              Dec 29, 2026 – Jan 15, 2027
             </span>
           </div>
         </div>
@@ -156,43 +186,189 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    How NewMail.store Is Built
-                  </h2>
-                  <p className="mt-1.5 text-sm text-slate-600">
-                    Your workspace runs securely on a server-managed backend with structured audit &amp; billing records:
-                  </p>
-                  <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
-                    {[
-                      { name: 'Email & Sectors', desc: 'Normalized duplicate checker, notes, and archiving' },
-                      { name: 'OTP Inboxes', desc: 'Separate @newmail.store and free Guerrilla temp mail views' },
-                      { name: 'Daily Work & Time', desc: 'Worker counts, live shift hours, and detailed action history' },
-                      { name: 'Team Seats', desc: 'Business owners share Pro access with 5 or 10 Gmail seats' },
-                      { name: 'Verified Billing', desc: 'Polar.sh (USD) & UddoktaPay (BDT) server-verified checkout' },
-                      { name: 'Prepaid Credits', desc: 'Optional non-withdrawable wallet credits for 1-click renewal' },
-                    ].map((row) => (
-                      <li key={row.name} className="flex items-start justify-between gap-4 py-3">
-                        <span className="text-xs font-semibold text-slate-900 whitespace-nowrap">
-                          {row.name}
-                        </span>
-                        <span className="text-right text-xs text-slate-500">{row.desc}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              {promoActive ? (
+                <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-blue-700 bg-white shadow-lg shadow-blue-900/10">
+                  <div className="bg-gradient-to-br from-blue-900 via-blue-800 to-indigo-900 px-6 py-5 text-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate-950">
+                        <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                        New Year 2027 Gift
+                      </span>
+                      <span className="text-xs font-semibold text-blue-100">
+                        Dec 29 – Jan 15
+                      </span>
+                    </div>
+                    <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-white">
+                      Claim 3 Launch Gifts Free
+                    </h2>
+                    <p className="mt-1 text-xs text-blue-100">
+                      1 bonus per Google account. No card needed for the free trial.
+                    </p>
+                    <PromoCountdown endsAt={NEWYEAR_PROMO_END_ISO} />
+                  </div>
 
-                <div className="mt-6 flex items-start gap-2 text-xs text-slate-500">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                  <span>
-                    Independent platform operated at <strong className="text-slate-700">newmail.store</strong> (separate from newmail.com &amp; newmail.net).
-                  </span>
+                  <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold uppercase tracking-wide text-blue-800">
+                            Gift 1 · Free Pro Trial
+                          </p>
+                          <p className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900">
+                            7 Days FREE Pro
+                          </p>
+                          <p className="mt-1 text-xs text-slate-600">
+                            Unlimited mailboxes &amp; private locks. Auto-returns to Free with all data kept.
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                          No Card
+                        </span>
+                      </div>
+
+                      <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 flex items-center gap-1">
+                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                            Gift 2 · Invite a Friend
+                          </p>
+                          <p className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900">
+                            +7 Days for Both
+                          </p>
+                          <p className="mt-1 text-xs text-slate-600">
+                            Share your invite link — you &amp; your friend each get +7 days Pro.
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                          Bonus
+                        </span>
+                      </div>
+
+                      <div className="rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/70 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                              Gift 3 · First Month Discount
+                            </p>
+                            <p className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900">
+                              20% OFF First Month
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                            -20%
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2">
+                          <span className="font-mono text-base font-extrabold tracking-wider text-blue-900">
+                            NEWYEAR2027
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyPromoCode}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
+                          >
+                            {copiedCode ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            {copiedCode ? 'Copied!' : 'Copy Code'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      disabled={isSigningIn}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:opacity-60"
+                    >
+                      <Gift className="h-4 w-4" aria-hidden="true" />
+                      {isSigningIn ? 'Signing in...' : 'Sign in & Claim Your New Year Gift'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      How NewMail.store Is Built
+                    </h2>
+                    <p className="mt-1.5 text-sm text-slate-600">
+                      Your workspace runs securely on a server-managed backend with structured audit &amp; billing records:
+                    </p>
+                    <ul className="mt-6 divide-y divide-slate-100 border-t border-b border-slate-100 text-sm">
+                      {[
+                        { name: 'Email & Sectors', desc: 'Normalized duplicate checker, notes, and archiving' },
+                        { name: 'OTP Inboxes', desc: 'Separate @newmail.store and free Guerrilla temp mail views' },
+                        { name: 'Daily Work & Time', desc: 'Worker counts, live shift hours, and detailed action history' },
+                        { name: 'Team Seats', desc: 'Business owners share Pro access with 5 or 10 Gmail seats' },
+                        { name: 'Verified Billing', desc: 'Polar.sh (USD) & UddoktaPay (BDT) server-verified checkout' },
+                        { name: 'Prepaid Credits', desc: 'Optional non-withdrawable wallet credits for 1-click renewal' },
+                      ].map((row) => (
+                        <li key={row.name} className="flex items-start justify-between gap-4 py-3">
+                          <span className="text-xs font-semibold text-slate-900 whitespace-nowrap">
+                            {row.name}
+                          </span>
+                          <span className="text-right text-xs text-slate-500">{row.desc}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 flex items-start gap-2 text-xs text-slate-500">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span>
+                      Independent platform operated at <strong className="text-slate-700">newmail.store</strong> (separate from newmail.com &amp; newmail.net).
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
+
+        {/* How NewMail.store Is Built (shown below hero during New Year 2027 campaign so nothing is hidden) */}
+        {promoActive && (
+          <section className="border-t border-slate-200 bg-white px-6 py-12">
+            <div className="mx-auto max-w-6xl">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      How NewMail.store Is Built
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Your workspace runs securely on a server-managed backend with structured audit &amp; billing records:
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span>
+                      Independent platform operated at <strong className="text-slate-800">newmail.store</strong>
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {[
+                    { name: 'Email & Sectors', desc: 'Normalized duplicate checker, notes, and archiving' },
+                    { name: 'OTP Inboxes', desc: 'Separate @newmail.store and free Guerrilla temp mail views' },
+                    { name: 'Daily Work & Time', desc: 'Worker counts, live shift hours, and detailed action history' },
+                    { name: 'Team Seats', desc: 'Business owners share Pro access with 5 or 10 Gmail seats' },
+                    { name: 'Verified Billing', desc: 'Polar.sh (USD) & UddoktaPay (BDT) server-verified checkout' },
+                    { name: 'Prepaid Credits', desc: 'Optional non-withdrawable wallet credits for 1-click renewal' },
+                  ].map((row) => (
+                    <div key={row.name} className="rounded-lg border border-slate-200 bg-white p-4">
+                      <p className="text-xs font-bold text-slate-900">{row.name}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500">{row.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Features */}
         <section

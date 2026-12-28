@@ -34,6 +34,7 @@ import {
   apiWalletPurchase,
 } from '../lib/billingClient';
 import { formatDateTime } from '../lib/validation';
+import { PromoCountdown } from './PromoCountdown';
 
 interface BillingViewProps {
   currentUser: SheetUser;
@@ -511,33 +512,39 @@ export const BillingView: React.FC<BillingViewProps> = ({
         const promo = status.promo;
         const shareUrl = `${window.location.origin}/?ref=${promo.referralCode}`;
         return (
-          <section className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-emerald-50/60 p-5 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Gift className="h-4 w-4 text-blue-700" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-slate-900">
-                    New Year 2027 Gift
-                  </h3>
-                  <span className="rounded border border-blue-200 bg-blue-100/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-800">
-                    Dec 29, 2026 – Jan 15, 2027
-                  </span>
+          <section className="overflow-hidden rounded-2xl border-2 border-blue-700 bg-white shadow-sm">
+            <div className="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 px-5 py-4 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-950">
+                      <Gift className="h-4 w-4" aria-hidden="true" />
+                      New Year 2027 Gift
+                    </span>
+                    <span className="rounded border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-blue-100">
+                      Dec 29, 2026 – Jan 15, 2027
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-100">
+                    Limited-time launch offer. 1 bonus per Google account. No card required for the free trial — automatically returns to Free after expiry with all data kept.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600">
-                  Limited-time launch offer. 1 bonus per Google account. No card required for the free trial — automatically returns to Free after expiry with all data kept.
-                </p>
+                <PromoCountdown endsAt={promo.endsAt} compact />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="p-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
               {/* 1. 7 Days Free Pro Trial */}
-              <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-slate-900">
-                    1. {promo.trialDays} Days Free Pro Trial
+              <div className="flex flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/50 p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-blue-800">
+                    Gift 1 · Free Pro Trial
                   </p>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
-                    Try unlimited mailboxes, private locks, and CSV exports free. No card required. Automatically returns to Free after {promo.trialDays} days with all data kept.
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">
+                    {promo.trialDays} Days FREE
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Try unlimited mailboxes, private locks, and CSV exports free. No card required. Auto-returns to Free after {promo.trialDays} days with all data kept.
                   </p>
                 </div>
                 {promo.trialEligible ? (
@@ -545,12 +552,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     type="button"
                     disabled={isClaimingTrial || busyAction !== null}
                     onClick={handleClaimNewYearTrial}
-                    className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isClaimingTrial ? 'Activating...' : `Activate ${promo.trialDays}-Day Free Pro`}
                   </button>
                 ) : (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
+                  <div className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-medium text-slate-700">
                     {promo.trialClaimed
                       ? 'Activated on your account.'
                       : promo.trialIneligibleReason || 'Available for new accounts only.'}
@@ -559,18 +566,21 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
 
               {/* 2. Invite a Friend (+7 Days Each) */}
-              <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                <div className="space-y-1">
+              <div className="flex flex-col justify-between rounded-xl border border-emerald-200 bg-emerald-50/50 p-5 space-y-4">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                      2. Invite a Friend (+{promo.referralDays} Days Each)
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      Gift 2 · Invite a Friend
                     </p>
-                    <span className="text-[10px] font-semibold text-emerald-700 whitespace-nowrap">
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
                       {promo.referralsCompleted} rewarded
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">
+                    +{promo.referralDays} Days Each
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
                     Share your invite link. When a new friend applies it, both of you receive +{promo.referralDays} days of Pro.
                   </p>
                 </div>
@@ -582,12 +592,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       readOnly
                       value={shareUrl}
                       aria-label="Your referral link"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-700 focus:outline-none"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-700 focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleCopyPromoValue('link', shareUrl, 'Invite link')}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                     >
                       {copiedPromoKey === 'link' ? (
                         <Check className="h-3.5 w-3.5 text-emerald-700" />
@@ -606,27 +616,27 @@ export const BillingView: React.FC<BillingViewProps> = ({
                         onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
                         placeholder="Friend's code"
                         aria-label="Friend referral code"
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={isClaimingReferral || !referralInput.trim()}
-                        className="shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isClaimingReferral ? 'Applying...' : 'Apply'}
                       </button>
                     </form>
                   ) : promo.referralClaimed ? (
-                    <p className="text-[11px] font-medium text-emerald-700">
+                    <p className="text-xs font-semibold text-emerald-700">
                       Referral bonus already claimed on your account.
                     </p>
                   ) : (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-slate-600">
                       Your code:{' '}
                       <button
                         type="button"
                         onClick={() => handleCopyPromoValue('ref', promo.referralCode, 'Referral code')}
-                        className="font-mono font-semibold text-slate-800 hover:text-blue-700 hover:underline"
+                        className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
                       >
                         {promo.referralCode}
                       </button>
@@ -636,26 +646,29 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
 
               {/* 3. 20% Off First Month (NEWYEAR2027) */}
-              <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-slate-900">
-                    3. {promo.discountPercent}% Off First Month
+              <div className="flex flex-col justify-between rounded-xl border-2 border-dashed border-amber-400 bg-amber-50/50 p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-amber-900">
+                    Gift 3 · First Month Discount
                   </p>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">
+                    {promo.discountPercent}% OFF
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
                     Enter code <strong>{promo.code}</strong> at Polar.sh checkout for {promo.discountPercent}% off your first month (valid Dec 29, 2026 – Jan 15, 2027).
                   </p>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-blue-300 bg-blue-50/70 px-3 py-2">
-                  <span className="font-mono text-sm font-bold tracking-wider text-blue-900">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2.5">
+                  <span className="font-mono text-base font-extrabold tracking-wider text-blue-900">
                     {promo.code}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopyPromoValue('code', promo.code, 'Discount code')}
-                    className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-50"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
                   >
                     {copiedPromoKey === 'code' ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <Check className="h-3.5 w-3.5" />
                     ) : (
                       <Copy className="h-3.5 w-3.5" />
                     )}
