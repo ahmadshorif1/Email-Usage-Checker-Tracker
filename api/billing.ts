@@ -2142,6 +2142,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
             products: [targetPlan.polarProductId],
             success_url: `${origin}/?billing=success&gateway=polar&checkout_id={CHECKOUT_ID}`,
             customer_email: identity.email,
+            allow_discount_codes: true,
             metadata: {
               user_email: identity.email,
               purpose: 'PLAN_PURCHASE',
@@ -2162,7 +2163,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
             : typeof payload?.detail === 'string'
               ? payload.detail
               : payload?.error_description || payload?.error || 'Unable to start Polar checkout session.';
-          res.status(502).json({ error: detail });
+          const isUnavailable = /unavailable|not allowed|review|payout|disabled/i.test(detail);
+          res.status(502).json({
+            error: isUnavailable
+              ? `${detail} You can still pay in BDT via UddoktaPay or contact support@newmail.store.`
+              : detail,
+          });
           return;
         }
         res.status(200).json({ checkoutUrl, gateway: 'POLAR' });
@@ -2258,6 +2264,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
             products: [packProductId],
             success_url: `${origin}/?billing=success&gateway=polar&purpose=topup&checkout_id={CHECKOUT_ID}`,
             customer_email: identity.email,
+            allow_discount_codes: false,
             metadata: {
               user_email: identity.email,
               purpose: 'WALLET_TOPUP',
@@ -2278,7 +2285,12 @@ export default async function handler(req: ReqLike, res: ResLike) {
             : typeof payload?.detail === 'string'
               ? payload.detail
               : payload?.error_description || payload?.error || 'Unable to start Polar credit pack checkout.';
-          res.status(502).json({ error: detail });
+          const isUnavailable = /unavailable|not allowed|review|payout|disabled/i.test(detail);
+          res.status(502).json({
+            error: isUnavailable
+              ? `${detail} You can still top up in BDT via UddoktaPay or contact support@newmail.store.`
+              : detail,
+          });
           return;
         }
         res.status(200).json({ checkoutUrl, gateway: 'POLAR' });

@@ -707,7 +707,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     {promo.discountPercent}% OFF
                   </p>
                   <p className="text-xs leading-relaxed text-slate-600">
-                    Enter code <strong>{promo.code}</strong> at Polar.sh checkout for {promo.discountPercent}% off your first month (valid Dec 29, 2026 – Jan 15, 2027).
+                    Enter code <strong>{promo.code}</strong> at Polar.sh checkout for {promo.discountPercent}% off your first month on subscription plans only (not wallet top-ups). Valid Dec 29, 2026 – Jan 15, 2027.
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2.5">
