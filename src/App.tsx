@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Activity,
@@ -66,22 +66,22 @@ import {
   CentralDatabaseErrorScreen,
   SignedOutScreen,
 } from './components/AuthGate';
-import { DashboardView } from './components/DashboardView';
-import { EmailCheckerView } from './components/EmailCheckerView';
-import { RecordsView } from './components/RecordsView';
-import { SectorsView } from './components/SectorsView';
-import { UsersView } from './components/UsersView';
-import { ActivityView } from './components/ActivityView';
-import { DailyWorkView } from './components/DailyWorkView';
-import { TempMailView } from './components/TempMailView';
-import { CustomDomainInbox } from './components/CustomDomainInbox';
-import { CustomDomainAdminView } from './components/CustomDomainAdminView';
-import { BillingView } from './components/BillingView';
-import { TeamView } from './components/TeamView';
-import { TeamReportView } from './components/TeamReportView';
-import { SupportView } from './components/SupportView';
-import { SettingsView } from './components/SettingsView';
-import { RecordDetailModal } from './components/RecordDetailModal';
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const EmailCheckerView = lazy(() => import('./components/EmailCheckerView').then((m) => ({ default: m.EmailCheckerView })));
+const RecordsView = lazy(() => import('./components/RecordsView').then((m) => ({ default: m.RecordsView })));
+const SectorsView = lazy(() => import('./components/SectorsView').then((m) => ({ default: m.SectorsView })));
+const UsersView = lazy(() => import('./components/UsersView').then((m) => ({ default: m.UsersView })));
+const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })));
+const DailyWorkView = lazy(() => import('./components/DailyWorkView').then((m) => ({ default: m.DailyWorkView })));
+const TempMailView = lazy(() => import('./components/TempMailView').then((m) => ({ default: m.TempMailView })));
+const CustomDomainInbox = lazy(() => import('./components/CustomDomainInbox').then((m) => ({ default: m.CustomDomainInbox })));
+const CustomDomainAdminView = lazy(() => import('./components/CustomDomainAdminView').then((m) => ({ default: m.CustomDomainAdminView })));
+const BillingView = lazy(() => import('./components/BillingView').then((m) => ({ default: m.BillingView })));
+const TeamView = lazy(() => import('./components/TeamView').then((m) => ({ default: m.TeamView })));
+const TeamReportView = lazy(() => import('./components/TeamReportView').then((m) => ({ default: m.TeamReportView })));
+const SupportView = lazy(() => import('./components/SupportView').then((m) => ({ default: m.SupportView })));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
+const RecordDetailModal = lazy(() => import('./components/RecordDetailModal').then((m) => ({ default: m.RecordDetailModal })));
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ToastMessage, ToastStack } from './components/Toast';
 import { apiGetBillingStatus } from './lib/billingClient';
@@ -1075,7 +1075,7 @@ export default function App() {
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-slate-200 bg-white">
         <div className="flex h-16 items-center border-b border-slate-100 px-4">
           <img
-            src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+            src="/newmail-logo.png"
             alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
             className="h-12 w-auto max-w-full shrink-0 object-contain bg-white"
           />
@@ -1137,7 +1137,7 @@ export default function App() {
             <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
               <div className="flex items-center min-w-0">
                 <img
-                  src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+                  src="/newmail-logo.png"
                   alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
                   className="h-11 w-auto max-w-full shrink-0 object-contain bg-white"
                 />
@@ -1245,6 +1245,14 @@ export default function App() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin text-blue-700" aria-hidden="true" />
+                Loading view...
+              </div>
+            }
+          >
           {activePage === 'dashboard' && (
             <DashboardView
               snapshot={snapshot}
@@ -1412,18 +1420,23 @@ export default function App() {
               }}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
-      <RecordDetailModal
-        record={detailRecord}
-        snapshot={snapshot}
-        currentUser={currentUser}
-        onClose={() => setDetailRecord(null)}
-        onArchive={handleArchiveRecord}
-        onRestore={handleRestoreRecord}
-        onSaveNotes={handleSaveNotes}
-      />
+      {detailRecord && (
+        <Suspense fallback={null}>
+          <RecordDetailModal
+            record={detailRecord}
+            snapshot={snapshot}
+            currentUser={currentUser}
+            onClose={() => setDetailRecord(null)}
+            onArchive={handleArchiveRecord}
+            onRestore={handleRestoreRecord}
+            onSaveNotes={handleSaveNotes}
+          />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         state={confirmState}

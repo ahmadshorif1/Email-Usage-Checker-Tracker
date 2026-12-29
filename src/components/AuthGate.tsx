@@ -78,7 +78,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+              src="/newmail-logo.png"
               alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
               className="h-12 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
@@ -774,7 +774,7 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+              src="/newmail-logo.png"
               alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
               className="h-11 w-auto shrink-0 rounded-lg object-contain bg-white"
             />
@@ -901,7 +901,7 @@ export const SessionReconnectScreen: React.FC<SessionReconnectProps> = ({
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8">
         <div className="flex items-center gap-3">
           <img
-            src="/assets/aistudio/NewMail.store_Smart_Email_Logo_8f2fbe80.png"
+            src="/newmail-logo.png"
             alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
             className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
           />

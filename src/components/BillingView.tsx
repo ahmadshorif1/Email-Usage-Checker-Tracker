@@ -117,20 +117,36 @@ function buildFallbackPlans(bdt: number, usd: number, freeMailboxLimit: number):
   ];
 }
 
+const billingStatusCache = new Map<string, { data: BillingStatus; ts: number }>();
+const adminOverviewCache = new Map<string, { data: AdminBillingOverview; ts: number }>();
+const BILLING_CACHE_TTL_MS = 60_000;
+const ADMIN_CACHE_TTL_MS = 30_000;
+
 export const BillingView: React.FC<BillingViewProps> = ({
   currentUser,
   onNotify,
   onStatusChange,
 }) => {
   const isAdmin = currentUser.role === 'ADMIN';
-  const [status, setStatus] = useState<BillingStatus | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const userEmailKey = currentUser.googleEmail.trim().toLowerCase();
+  const initialCachedStatus = (() => {
+    const entry = billingStatusCache.get(userEmailKey);
+    return entry && Date.now() - entry.ts < BILLING_CACHE_TTL_MS ? entry.data : null;
+  })();
+  const initialCachedAdmin = (() => {
+    if (!isAdmin) return null;
+    const entry = adminOverviewCache.get(userEmailKey);
+    return entry && Date.now() - entry.ts < ADMIN_CACHE_TTL_MS ? entry.data : null;
+  })();
+
+  const [status, setStatus] = useState<BillingStatus | null>(initialCachedStatus);
+  const [isLoading, setIsLoading] = useState(!initialCachedStatus);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [isVerifyingReturn, setIsVerifyingReturn] = useState(false);
 
   // Admin state
-  const [adminOverview, setAdminOverview] = useState<AdminBillingOverview | null>(null);
+  const [adminOverview, setAdminOverview] = useState<AdminBillingOverview | null>(initialCachedAdmin);
   const [grantEmail, setGrantEmail] = useState('');
   const [grantPlanId, setGrantPlanId] = useState('PRO_MONTHLY');
   const [grantDays, setGrantDays] = useState('30');
@@ -164,11 +180,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
       setLoadError(null);
       try {
         const nextStatus = await apiGetBillingStatus();
+        billingStatusCache.set(userEmailKey, { data: nextStatus, ts: Date.now() });
         setStatus(nextStatus);
         onStatusChangeRef.current?.(nextStatus);
         if (nextStatus.isAdmin || isAdmin) {
           const overview = await apiGetAdminBillingOverview().catch(() => null);
-          if (overview) setAdminOverview(overview);
+          if (overview) {
+            adminOverviewCache.set(userEmailKey, { data: overview, ts: Date.now() });
+            setAdminOverview(overview);
+          }
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to load billing information.';
@@ -177,12 +197,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
         if (!silent) setIsLoading(false);
       }
     },
-    [isAdmin]
+    [isAdmin, userEmailKey]
   );
 
   useEffect(() => {
-    loadBilling(false);
-  }, [loadBilling]);
+    const entry = billingStatusCache.get(userEmailKey);
+    const hasFreshCache = Boolean(entry && Date.now() - entry.ts < BILLING_CACHE_TTL_MS);
+    loadBilling(hasFreshCache);
+  }, [loadBilling, userEmailKey]);
 
   // Handle redirect return from UddoktaPay or Polar.sh
   useEffect(() => {

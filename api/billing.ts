@@ -197,6 +197,10 @@ interface PaymentRow {
 
 let cachedJwks: { keys: JwkKey[]; expiresAt: number } | null = null;
 let cachedSaToken: { token: string; expiresAt: number } | null = null;
+const verifiedBillingTabs = new Set<string>();
+const cachedPlans = new Map<string, { data: PlanRow[]; expiresAt: number }>();
+const cachedAdminRoles = new Map<string, { isAdmin: boolean; expiresAt: number }>();
+const BILLING_META_CACHE_TTL_MS = 30_000;
 
 function getParam(val: string | string[] | undefined): string {
   return Array.isArray(val) ? String(val[0] ?? '') : String(val ?? '');
@@ -893,6 +897,7 @@ async function ensureBillingTabs(
   token: string,
   pricing: { bdt: number; usd: number; freeMailboxLimit: number }
 ): Promise<void> {
+  if (verifiedBillingTabs.has(spreadsheetId)) return;
   const meta = await sheetsFetch<{ sheets: Array<{ properties: { sheetId: number; title: string } }> }>(
     `${SHEETS_API_BASE}/${spreadsheetId}?fields=sheets.properties(sheetId,title)`,
     token
@@ -918,7 +923,10 @@ async function ensureBillingTabs(
   if (!titles.has(TAB_PROMO_CLAIMS)) {
     missing.push({ name: TAB_PROMO_CLAIMS, headers: PROMO_CLAIMS_HEADERS });
   }
-  if (missing.length === 0) return;
+  if (missing.length === 0) {
+    verifiedBillingTabs.add(spreadsheetId);
+    return;
+  }
 
   await sheetsFetch(`${SHEETS_API_BASE}/${spreadsheetId}:batchUpdate`, token, {
     method: 'POST',
@@ -942,6 +950,7 @@ async function ensureBillingTabs(
       { method: 'PUT', body: JSON.stringify({ values }) }
     );
   }
+  verifiedBillingTabs.add(spreadsheetId);
 }
 
 async function appendRow(spreadsheetId: string, token: string, sheetName: string, values: string[]) {
@@ -1053,11 +1062,17 @@ async function readPlans(
   token: string,
   pricing: { bdt: number; usd: number; freeMailboxLimit: number }
 ): Promise<PlanRow[]> {
+  const cached = cachedPlans.get(spreadsheetId);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data;
+  }
   const res = await sheetsFetch<{ values?: string[][] }>(
     `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_PLANS, 'A1:J')}`,
     token
   );
-  return parsePlans(res.values || [], pricing);
+  const parsed = parsePlans(res.values || [], pricing);
+  cachedPlans.set(spreadsheetId, { data: parsed, expiresAt: Date.now() + BILLING_META_CACHE_TTL_MS });
+  return parsed;
 }
 
 async function readWalletLedger(spreadsheetId: string, token: string): Promise<WalletLedgerRow[]> {
@@ -1076,20 +1091,28 @@ async function isCallerAdminInSheet(
   if (getEmailListSet(process.env.CUSTOM_INBOX_ADMIN_EMAILS).has(email)) {
     return true;
   }
+  const cacheKey = `${spreadsheetId}::${email}`;
+  const cached = cachedAdminRoles.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.isAdmin;
+  }
   const res = await sheetsFetch<{ values?: string[][] }>(
     `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_USERS, 'A1:E2000')}`,
     token
   );
   const rows = res.values || [];
+  let isAdmin = false;
   for (const r of rows.slice(1)) {
     const rowEmail = normalizeEmail(r[1]);
     const role = String(r[3] ?? '').trim().toUpperCase();
     const status = String(r[4] ?? '').trim().toUpperCase();
     if (rowEmail === email && role === 'ADMIN' && status === 'ACTIVE') {
-      return true;
+      isAdmin = true;
+      break;
     }
   }
-  return false;
+  cachedAdminRoles.set(cacheKey, { isAdmin, expiresAt: Date.now() + BILLING_META_CACHE_TTL_MS });
+  return isAdmin;
 }
 
 function isNewYearPromoActive(nowMs = Date.now()): boolean {
