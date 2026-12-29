@@ -39,6 +39,7 @@ import {
   UserStatus,
 } from './types';
 import {
+  completeRedirectSignIn,
   googleSignIn,
   initAuth,
   logout,
@@ -329,22 +330,77 @@ export default function App() {
   }, [currentUser?.googleEmail]);
 
   useEffect(() => {
+    let active = true;
+    let initialAuthDone = false;
+    let redirectDone = false;
+    let sawAuthenticatedUser = false;
+
+    const markSignedOut = () => {
+      setFirebaseUser(null);
+      setNeedsAuth(true);
+      setSnapshot(null);
+      setCurrentUser(null);
+      setAccessDeniedReason(null);
+      setIsCheckingAuth(false);
+    };
+
+    completeRedirectSignIn()
+      .then((result) => {
+        if (!active) return;
+        if (result?.user) {
+          sawAuthenticatedUser = true;
+          setFirebaseUser(result.user);
+          setNeedsAuth(false);
+          setAuthNotice(null);
+          setIsCheckingAuth(false);
+        } else if (initialAuthDone && !sawAuthenticatedUser) {
+          markSignedOut();
+        }
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        const code = typeof err?.code === 'string' ? err.code : '';
+        if (code === 'auth/unauthorized-domain') {
+          setAuthNotice(
+            'This domain is not yet authorized in Firebase Authentication (Settings → Authorized domains).'
+          );
+        } else if (code === 'auth/operation-not-allowed') {
+          setAuthNotice(
+            'Google Sign-In is not enabled yet in your Firebase project (Authentication → Sign-in method).'
+          );
+        } else if (code && code !== 'auth/null-user') {
+          setAuthNotice('Sign-in could not be completed. Please try again.');
+        }
+        if (initialAuthDone && !sawAuthenticatedUser) {
+          markSignedOut();
+        }
+      })
+      .finally(() => {
+        redirectDone = true;
+      });
+
     const unsubscribe = initAuth(
       (user) => {
+        if (!active) return;
+        sawAuthenticatedUser = true;
+        initialAuthDone = true;
         setFirebaseUser(user);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
       () => {
-        setFirebaseUser(null);
-        setNeedsAuth(true);
-        setSnapshot(null);
-        setCurrentUser(null);
-        setAccessDeniedReason(null);
-        setIsCheckingAuth(false);
+        if (!active) return;
+        initialAuthDone = true;
+        if (!redirectDone) {
+          return;
+        }
+        markSignedOut();
       }
     );
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   // Automatically sync whenever Firebase user is signed in.

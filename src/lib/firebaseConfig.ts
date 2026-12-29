@@ -6,7 +6,7 @@ const isLiveCustomDomain =
 export const firebaseConfig = {
   apiKey: 'AIzaSyCX-b3GsvJxzK6oXx8PjYPVon5uVYxsPPE',
   authDomain: isLiveCustomDomain
-    ? 'www.newmail.store'
+    ? window.location.hostname
     : 'email-usage-checker---tracker.firebaseapp.com',
   projectId: 'email-usage-checker---tracker',
   storageBucket: 'email-usage-checker---tracker.firebasestorage.app',

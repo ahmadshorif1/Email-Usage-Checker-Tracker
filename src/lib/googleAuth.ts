@@ -2,10 +2,12 @@ import { initializeApp, getApps } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   User,
 } from 'firebase/auth';
 import { firebaseConfig } from './firebaseConfig';
@@ -26,6 +28,25 @@ function buildProvider(loginHint?: string): GoogleAuthProvider {
   return provider;
 }
 
+export function isMobileBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  // iPadOS 13+ reports Macintosh in UA with multi-touch points.
+  if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1) {
+    return true;
+  }
+  try {
+    return window.matchMedia('(max-width: 767px) and (pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
 export const initAuth = (
   onAuthSuccess?: (user: User) => void,
   onAuthFailure?: () => void
@@ -39,12 +60,33 @@ export const initAuth = (
   });
 };
 
+export const completeRedirectSignIn = async (): Promise<{ user: User } | null> => {
+  const result = await getRedirectResult(auth);
+  return result?.user ? { user: result.user } : null;
+};
+
 export const googleSignIn = async (options?: {
   loginHint?: string;
-}): Promise<{ user: User } | null> => {
+}): Promise<{ user: User; redirected?: boolean } | null> => {
   const provider = buildProvider(options?.loginHint);
-  const result = await signInWithPopup(auth, provider);
-  return { user: result.user };
+
+  // Mobile browsers frequently kill/reload popup tabs; use same-tab redirect.
+  if (isMobileBrowser()) {
+    await signInWithRedirect(auth, provider);
+    return null;
+  }
+
+  try {
+    const result = await signInWithPopup(auth, provider);
+    return { user: result.user };
+  } catch (err: any) {
+    const code = typeof err?.code === 'string' ? err.code : '';
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
 };
 
 export const getFirebaseIdToken = async (forceRefresh = false): Promise<string | null> => {

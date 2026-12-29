@@ -1,4 +1,17 @@
 {
+  "redirects": [
+    {
+      "source": "/((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "newmail.store"
+        }
+      ],
+      "destination": "https://www.newmail.store/$1",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/__/auth/:path*",
