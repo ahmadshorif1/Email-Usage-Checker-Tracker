@@ -89,32 +89,30 @@ export const SHEET_HEADERS = {
 } as const;
 
 export const INITIAL_SECTORS: Array<{ name: string; description: string }> = [
-  { name: 'Facebook', description: 'Personal, business, and page management accounts on Facebook.' },
-  { name: 'YouTube', description: 'YouTube channels and creator studio registrations.' },
-  { name: 'Fiverr', description: 'Freelance buyer and seller accounts on Fiverr.' },
-  { name: 'Google Account', description: 'Primary and secondary Google Workspace or Gmail accounts.' },
-  { name: 'Software Registration', description: 'Desktop, SaaS, and license key registrations.' },
-  { name: 'Website Registration', description: 'Portals, forums, hosting, and website memberships.' },
-  { name: 'Social Media', description: 'Other social networking platforms and profiles.' },
-  { name: 'Online Services', description: 'Cloud tools, subscriptions, and digital utilities.' },
-  { name: 'Other', description: 'General registrations not covered by standard sectors.' },
+  { name: 'Sales', description: 'Prospective client outreach and active sales pipeline contacts.' },
+  { name: 'Marketing', description: 'Campaign contacts, newsletter leads, and event attendees.' },
+  { name: 'Customer Support', description: 'Client support inquiries, escalations, and account contacts.' },
+  { name: 'Operations', description: 'Internal project coordination, vendors, and daily operations.' },
+  { name: 'Billing', description: 'Invoicing, accounts payable, and subscription contacts.' },
+  { name: 'Partner Relations', description: 'Agencies, vendors, affiliates, and strategic partners.' },
+  { name: 'General', description: 'General team contacts not assigned to a specific department.' },
 ];
 
 export const DEFAULT_SETTINGS: Array<{ key: string; value: string; description: string }> = [
   {
     key: 'APP_NAME',
-    value: 'Email Usage Checker & Tracker',
+    value: 'NewMail.store Team Workspace',
     description: 'Display name shown across headers and exports.',
   },
   {
     key: 'DUPLICATE_POLICY',
     value: 'PER_SECTOR_STRICT',
-    description: 'Same email allowed across different sectors; blocked in same sector.',
+    description: 'Same contact allowed across different departments; unique within the same department.',
   },
   {
     key: 'ARCHIVE_RESERVES_SLOT',
     value: 'TRUE',
-    description: 'Archived email-sector records remain reserved against duplicates.',
+    description: 'Archived contact-department records remain reserved.',
   },
   {
     key: 'RECORDS_PER_PAGE',

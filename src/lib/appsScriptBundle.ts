@@ -33,8 +33,8 @@ export const APPS_SCRIPT_FILES: GasSourceFile[] = [
  *   - GOOGLE_OAUTH_CLIENT_ID
  */
 const APP_CONFIG = {
-  APP_NAME: 'Email Usage Checker & Tracker',
-  TAGLINE: 'Smart Email Management. Track Every Usage. Prevent Duplicates.',
+  APP_NAME: 'NewMail.store Team Workspace',
+  TAGLINE: 'Organize Team Contacts. Track Daily Work. Prevent Double Outreach.',
   CACHE_TTL_SECONDS: 300,
   LOCK_TIMEOUT_MS: 15000,
   SHEETS: {
@@ -52,15 +52,13 @@ const APP_CONFIG = {
     Settings: ['Setting_Key', 'Setting_Value', 'Description'],
   },
   INITIAL_SECTORS: [
-    ['Facebook', 'Personal, business, and page management accounts on Facebook.'],
-    ['YouTube', 'YouTube channels and creator studio registrations.'],
-    ['Fiverr', 'Freelance buyer and seller accounts on Fiverr.'],
-    ['Google Account', 'Primary and secondary Google Workspace or Gmail accounts.'],
-    ['Software Registration', 'Desktop, SaaS, and license key registrations.'],
-    ['Website Registration', 'Portals, forums, hosting, and website memberships.'],
-    ['Social Media', 'Other social networking platforms and profiles.'],
-    ['Online Services', 'Cloud tools, subscriptions, and digital utilities.'],
-    ['Other', 'General registrations not covered by standard sectors.'],
+    ['Sales', 'Prospective client outreach and active sales pipeline contacts.'],
+    ['Marketing', 'Campaign contacts, newsletter leads, and event attendees.'],
+    ['Customer Support', 'Client support inquiries, escalations, and account contacts.'],
+    ['Operations', 'Internal project coordination, vendors, and daily operations.'],
+    ['Billing', 'Invoicing, accounts payable, and subscription contacts.'],
+    ['Partner Relations', 'Agencies, vendors, affiliates, and strategic partners.'],
+    ['General', 'General team contacts not assigned to a specific department.'],
   ],
 };
 

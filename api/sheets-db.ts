@@ -19,6 +19,48 @@ const SHEET_NAMES = {
   DAILY_STATS: 'Daily_Stats',
 } as const;
 
+const TAB_TEAM_MEMBERS = 'Team_Members';
+
+const DEFAULT_B2B_SECTORS: Array<{ name: string; description: string }> = [
+  { name: 'Sales', description: 'Prospective client outreach and active sales pipeline contacts.' },
+  { name: 'Marketing', description: 'Campaign contacts, newsletter leads, and event attendees.' },
+  { name: 'Customer Support', description: 'Client support inquiries, escalations, and account contacts.' },
+  { name: 'Operations', description: 'Internal project coordination, vendors, and daily operations.' },
+  { name: 'Billing', description: 'Invoicing, accounts payable, and subscription contacts.' },
+  { name: 'Partner Relations', description: 'Agencies, vendors, affiliates, and strategic partners.' },
+  { name: 'General', description: 'General team contacts not assigned to a specific department.' },
+];
+
+const LEGACY_RESTRICTED_SECTOR_NAMES = new Set([
+  'smailpro.com',
+  'smailpro',
+  'brinks',
+  'netspend',
+  'facebook',
+  'youtube',
+  'fiverr',
+  'google account',
+  'software registration',
+  'website registration',
+  'social media',
+  'online services',
+  'other',
+]);
+
+function isLegacyRestrictedSector(sector: { normalizedSectorName: string; description: string }): boolean {
+  const name = sector.normalizedSectorName.trim().toLowerCase();
+  if (!name) return true;
+  if (LEGACY_RESTRICTED_SECTOR_NAMES.has(name)) return true;
+  if (/(smailpro|tempmail|temp.?mail|guerrilla|disposable|brinks|netspend|venmo|cashapp|chime)/i.test(name)) {
+    return true;
+  }
+  const desc = (sector.description || '').toLowerCase();
+  if (/(temp\s*mail|disposable|otp|verification inbox|freelance buyer|youtube channels|facebook)/i.test(desc)) {
+    return true;
+  }
+  return false;
+}
+
 const SHEET_HEADERS: Record<string, string[]> = {
   [SHEET_NAMES.USERS]: [
     'User_ID',
@@ -676,6 +718,96 @@ async function readRecords(spreadsheetId: string, token: string): Promise<SheetE
   return parseEmailRecords(res.values || []);
 }
 
+async function readWorkspaceMembers(
+  spreadsheetId: string,
+  token: string,
+  callerEmail: string
+): Promise<Set<string>> {
+  const normCaller = normalizeEmail(callerEmail);
+  const members = new Set<string>([normCaller]);
+  try {
+    const res = await sheetsFetch<{ values?: string[][] }>(
+      `${SHEETS_API_BASE}/${spreadsheetId}/values/${encodeRange(TAB_TEAM_MEMBERS, 'A1:F2000')}`,
+      token
+    );
+    const activeEdges: Array<{ owner: string; member: string }> = [];
+    for (const r of (res.values || []).slice(1)) {
+      const owner = normalizeEmail(r[1]);
+      const member = normalizeEmail(r[2]);
+      const status = String(r[5] ?? 'ACTIVE').trim().toUpperCase();
+      if (owner && member && status === 'ACTIVE') {
+        activeEdges.push({ owner, member });
+      }
+    }
+    // Owners see all their active team members; members see their owner and teammates
+    const ownerEmails = new Set<string>();
+    for (const edge of activeEdges) {
+      if (edge.owner === normCaller) {
+        ownerEmails.add(edge.owner);
+        members.add(edge.member);
+      } else if (edge.member === normCaller) {
+        ownerEmails.add(edge.owner);
+        members.add(edge.owner);
+      }
+    }
+    if (ownerEmails.size > 0) {
+      for (const edge of activeEdges) {
+        if (ownerEmails.has(edge.owner)) {
+          members.add(edge.member);
+        }
+      }
+    }
+  } catch {
+    // Team_Members tab may not exist yet; solo workspace contains only caller
+  }
+  return members;
+}
+
+async function ensureDefaultB2BSectors(
+  spreadsheetId: string,
+  token: string,
+  existingSectors: SheetSector[]
+): Promise<SheetSector[]> {
+  const cleanActive = existingSectors.filter(
+    (s) => s.status === 'ACTIVE' && !isLegacyRestrictedSector(s)
+  );
+  if (cleanActive.length > 0) return existingSectors;
+
+  const existingNames = new Set(existingSectors.map((s) => s.normalizedSectorName));
+  const now = new Date().toISOString();
+  const toAppend: string[][] = [];
+  for (const def of DEFAULT_B2B_SECTORS) {
+    const norm = normalizeSectorName(def.name);
+    if (!existingNames.has(norm)) {
+      toAppend.push([
+        generateId('SEC'),
+        def.name,
+        norm,
+        def.description,
+        'ACTIVE',
+        now,
+        'SYSTEM_DEFAULT',
+        now,
+      ]);
+    }
+  }
+  if (toAppend.length === 0) return existingSectors;
+  try {
+    const range = encodeRange(SHEET_NAMES.SECTORS, 'A:H');
+    await sheetsFetch(
+      `${SHEETS_API_BASE}/${spreadsheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify({ values: toAppend.map((row) => row.map((c) => sanitizeCell(c))) }),
+      }
+    );
+    return await readSectors(spreadsheetId, token);
+  } catch {
+    return existingSectors;
+  }
+}
+
 async function deleteRowsByIndices(
   spreadsheetId: string,
   token: string,
@@ -729,7 +861,10 @@ async function getOrAutoCreateCaller(
   autoCreate: boolean
 ): Promise<{ authorized: boolean; caller?: SheetUser; allUsers: SheetUser[]; isNewUser: boolean; reason?: string }> {
   const allUsers = await readUsers(spreadsheetId, token);
-  const bootstrapAdmins = getEmailListSet(process.env.CUSTOM_INBOX_ADMIN_EMAILS);
+  const bootstrapAdmins = new Set([
+    ...getEmailListSet(process.env.ADMIN_EMAILS),
+    ...getEmailListSet(process.env.CUSTOM_INBOX_ADMIN_EMAILS),
+  ]);
   let found = allUsers.find((u) => u.googleEmail === identity.email);
   let isNewUser = false;
 
@@ -906,20 +1041,68 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const rawUrl =
         meta.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${meta.spreadsheetId}/edit`;
 
+      const rawUsers = parseUsers(data.valueRanges?.[0]?.values || []);
+      const rawSectors = parseSectors(data.valueRanges?.[1]?.values || []);
+      const rawRecords = parseEmailRecords(data.valueRanges?.[2]?.values || []);
+      const rawLogs = parseActivityLogs(data.valueRanges?.[3]?.values || []).reverse();
+      const rawDailyStats = hasDaily ? parseDailyStats(data.valueRanges?.[5]?.values || []) : [];
+
+      const sectorsWithDefaults = await ensureDefaultB2BSectors(spreadsheetId, saToken, rawSectors);
+
+      if (isAdmin) {
+        res.status(200).json({
+          success: true,
+          status: 'OK',
+          message: 'Synchronized.',
+          data: {
+            spreadsheetId: canViewSheet ? meta.spreadsheetId : 'PRIVATE',
+            spreadsheetTitle: meta.properties?.title || 'NewMail.store Team Workspace',
+            spreadsheetUrl: canViewSheet ? rawUrl : '',
+            users: rawUsers,
+            sectors: sectorsWithDefaults,
+            records: rawRecords,
+            logs: rawLogs,
+            settings,
+            dailyStats: rawDailyStats,
+            lastSyncedAt: new Date().toISOString(),
+          },
+        });
+        return;
+      }
+
+      // Strict per-workspace data isolation for standard users (and new sign-ins / reviewers)
+      const workspaceMembers = await readWorkspaceMembers(spreadsheetId, saToken, caller.googleEmail);
+      const visibleUsers = rawUsers.filter((u) => workspaceMembers.has(normalizeEmail(u.googleEmail)));
+      const visibleSectors = sectorsWithDefaults.filter((s) => !isLegacyRestrictedSector(s));
+      const visibleRecords = rawRecords.filter((r) =>
+        workspaceMembers.has(normalizeEmail(r.createdByEmail))
+      );
+      const visibleLogs = rawLogs.filter((l) =>
+        workspaceMembers.has(normalizeEmail(l.userEmail))
+      );
+      const visibleDailyStats = rawDailyStats.filter((d) =>
+        workspaceMembers.has(normalizeEmail(d.workerEmail))
+      );
+      const visibleSettings = settings
+        .filter((s) => s.key !== 'SHEET_VIEWER_EMAILS')
+        .map((s) =>
+          s.key === 'APP_NAME' ? { ...s, value: 'NewMail.store Team Workspace' } : s
+        );
+
       res.status(200).json({
         success: true,
         status: 'OK',
         message: 'Synchronized.',
         data: {
-          spreadsheetId: canViewSheet ? meta.spreadsheetId : 'PRIVATE',
-          spreadsheetTitle: meta.properties?.title || 'Email_Usage_Checker_DB',
-          spreadsheetUrl: canViewSheet ? rawUrl : '',
-          users: parseUsers(data.valueRanges?.[0]?.values || []),
-          sectors: parseSectors(data.valueRanges?.[1]?.values || []),
-          records: parseEmailRecords(data.valueRanges?.[2]?.values || []),
-          logs: parseActivityLogs(data.valueRanges?.[3]?.values || []).reverse(),
-          settings,
-          dailyStats: hasDaily ? parseDailyStats(data.valueRanges?.[5]?.values || []) : [],
+          spreadsheetId: 'PRIVATE',
+          spreadsheetTitle: 'NewMail.store Team Workspace',
+          spreadsheetUrl: '',
+          users: visibleUsers,
+          sectors: visibleSectors,
+          records: visibleRecords,
+          logs: visibleLogs,
+          settings: visibleSettings,
+          dailyStats: visibleDailyStats,
           lastSyncedAt: new Date().toISOString(),
         },
       });
@@ -935,16 +1118,20 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(400).json({ success: false, status: 'ERROR', message: 'Enter a valid email address.' });
         return;
       }
-      const [sectors, records] = await Promise.all([
+      const [sectors, records, workspaceMembers] = await Promise.all([
         readSectors(spreadsheetId, saToken),
         readRecords(spreadsheetId, saToken),
+        isAdmin ? Promise.resolve(new Set<string>()) : readWorkspaceMembers(spreadsheetId, saToken, caller.googleEmail),
       ]);
       const sector = sectors.find((s) => s.sectorId === sectorId);
-      if (!sector || sector.status !== 'ACTIVE') {
-        res.status(400).json({ success: false, status: 'ERROR', message: 'Selected sector is missing or inactive.' });
+      if (!sector || sector.status !== 'ACTIVE' || (!isAdmin && isLegacyRestrictedSector(sector))) {
+        res.status(400).json({ success: false, status: 'ERROR', message: 'Selected department is missing or inactive.' });
         return;
       }
-      const existing = records.find((r) => r.normalizedEmail === normEmail && r.sectorId === sector.sectorId);
+      const scopedRecords = isAdmin
+        ? records
+        : records.filter((r) => workspaceMembers.has(normalizeEmail(r.createdByEmail)));
+      const existing = scopedRecords.find((r) => r.normalizedEmail === normEmail && r.sectorId === sector.sectorId);
       const now = new Date().toISOString();
       if (existing) {
         await incrementDailyStat(spreadsheetId, saToken, caller.googleEmail, caller.displayName || caller.googleEmail, 'DUPLICATE');
@@ -991,16 +1178,20 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(400).json({ success: false, status: 'ERROR', message: 'Enter a valid email address.' });
         return;
       }
-      const [sectors, records] = await Promise.all([
+      const [sectors, records, workspaceMembers] = await Promise.all([
         readSectors(spreadsheetId, saToken),
         readRecords(spreadsheetId, saToken),
+        isAdmin ? Promise.resolve(new Set<string>()) : readWorkspaceMembers(spreadsheetId, saToken, caller.googleEmail),
       ]);
       const sector = sectors.find((s) => s.sectorId === sectorId);
-      if (!sector || sector.status !== 'ACTIVE') {
-        res.status(400).json({ success: false, status: 'ERROR', message: 'Selected sector is missing or inactive.' });
+      if (!sector || sector.status !== 'ACTIVE' || (!isAdmin && isLegacyRestrictedSector(sector))) {
+        res.status(400).json({ success: false, status: 'ERROR', message: 'Selected department is missing or inactive.' });
         return;
       }
-      const dup = records.find((r) => r.normalizedEmail === normEmail && r.sectorId === sector.sectorId);
+      const scopedRecords = isAdmin
+        ? records
+        : records.filter((r) => workspaceMembers.has(normalizeEmail(r.createdByEmail)));
+      const dup = scopedRecords.find((r) => r.normalizedEmail === normEmail && r.sectorId === sector.sectorId);
       if (dup) {
         await incrementDailyStat(spreadsheetId, saToken, caller.googleEmail, caller.displayName || caller.googleEmail, 'DUPLICATE');
         res.status(200).json({
@@ -1075,10 +1266,17 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(403).json({ success: false, status: 'UNAUTHORIZED', message: 'Only administrators can restore archived records.' });
         return;
       }
-      const records = await readRecords(spreadsheetId, saToken);
+      const [records, workspaceMembers] = await Promise.all([
+        readRecords(spreadsheetId, saToken),
+        isAdmin ? Promise.resolve(new Set<string>()) : readWorkspaceMembers(spreadsheetId, saToken, caller.googleEmail),
+      ]);
       const target = records.find((r) => r.recordId === recordId);
       if (!target) {
         res.status(404).json({ success: false, status: 'ERROR', message: 'Record not found.' });
+        return;
+      }
+      if (!isAdmin && !workspaceMembers.has(normalizeEmail(target.createdByEmail))) {
+        res.status(403).json({ success: false, status: 'UNAUTHORIZED', message: 'You do not have permission to modify this record.' });
         return;
       }
       if (target.status === 'ARCHIVED' && newStatus === 'ACTIVE' && !isAdmin) {
