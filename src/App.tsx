@@ -8,12 +8,9 @@ import {
   Database,
   ExternalLink,
   FolderKanban,
-  Globe,
-  Inbox,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
-  Mail,
   Menu,
   RefreshCw,
   SearchCheck,
@@ -73,9 +70,6 @@ const SectorsView = lazy(() => import('./components/SectorsView').then((m) => ({
 const UsersView = lazy(() => import('./components/UsersView').then((m) => ({ default: m.UsersView })));
 const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })));
 const DailyWorkView = lazy(() => import('./components/DailyWorkView').then((m) => ({ default: m.DailyWorkView })));
-const TempMailView = lazy(() => import('./components/TempMailView').then((m) => ({ default: m.TempMailView })));
-const CustomDomainInbox = lazy(() => import('./components/CustomDomainInbox').then((m) => ({ default: m.CustomDomainInbox })));
-const CustomDomainAdminView = lazy(() => import('./components/CustomDomainAdminView').then((m) => ({ default: m.CustomDomainAdminView })));
 const BillingView = lazy(() => import('./components/BillingView').then((m) => ({ default: m.BillingView })));
 const TeamView = lazy(() => import('./components/TeamView').then((m) => ({ default: m.TeamView })));
 const TeamReportView = lazy(() => import('./components/TeamReportView').then((m) => ({ default: m.TeamReportView })));
@@ -88,71 +82,58 @@ import { apiGetBillingStatus } from './lib/billingClient';
 import { apiPingWorkSession } from './lib/agencyClient';
 
 const ACTIVE_PAGE_STORAGE_KEY = 'email_tracker_active_page';
-const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'domaininbox', 'tempmail', 'customdomain', 'billing', 'team', 'teamreport', 'support', 'sectors', 'users', 'activity', 'settings'];
+const VALID_PAGES: NavPage[] = ['dashboard', 'checker', 'records', 'daily', 'billing', 'team', 'teamreport', 'support', 'sectors', 'users', 'activity', 'settings'];
 
 const PAGE_META: Record<NavPage, { title: string; subtitle: string; adminOnly?: boolean }> = {
   dashboard: {
     title: 'Dashboard',
-    subtitle: 'Live email usage overview and recent duplicate protection activity.',
+    subtitle: 'Live team activity, contact directory metrics, and daily operations overview.',
   },
   checker: {
-    title: 'Email Checker',
-    subtitle: 'Verify email availability per sector before registering new accounts.',
+    title: 'Contact Lookup',
+    subtitle: 'Check whether a contact email is already assigned to a department before outreach.',
   },
   records: {
-    title: 'Email Records',
-    subtitle: 'Search, filter, audit, archive, and export every registered email-sector pair.',
+    title: 'Contact Directory',
+    subtitle: 'Search, filter, audit, archive, and export team contact records by department.',
   },
   daily: {
-    title: 'Daily Work Report',
-    subtitle: 'Track each worker’s daily new registrations, duplicate counts, and totals.',
-  },
-  domaininbox: {
-    title: '@newmail.store Inbox',
-    subtitle: 'Create @newmail.store addresses, open your assigned mailboxes, and receive OTP codes.',
-  },
-  tempmail: {
-    title: 'Temp Mail',
-    subtitle: 'Generate instant free disposable email addresses (Guerrilla Mail) for quick OTP verification.',
-  },
-  customdomain: {
-    title: 'Custom Domain (1,000+)',
-    subtitle: 'Add and assign @newmail.store addresses to Gmail accounts and manage Cloudflare Worker settings.',
-    adminOnly: true,
+    title: 'Daily Work Logs',
+    subtitle: 'Track each team member’s daily added contacts, repeated lookups, and totals.',
   },
   billing: {
-    title: 'Billing & Pro Plan',
-    subtitle: 'Upgrade with bKash/Nagad (UddoktaPay) or international cards (Polar) to unlock Pro features.',
+    title: 'Plans & Billing',
+    subtitle: 'Manage your subscription via UddoktaPay (BDT) or Polar.sh (USD).',
   },
   team: {
     title: 'My Team',
-    subtitle: 'Invite team members under your Business / Agency plan to share Pro & private mailbox access.',
+    subtitle: 'Invite team members under your Business / Agency plan to share workspace access.',
   },
   teamreport: {
     title: 'Team Report',
-    subtitle: 'Member-by-member email checks, blocked duplicates, active records, and CSV export.',
+    subtitle: 'Member-by-member work hours, shift logs, activity audit, and CSV export.',
   },
   support: {
     title: 'Priority Support',
     subtitle: 'Direct support tickets and status tracking for Business / Agency teams.',
   },
   sectors: {
-    title: 'Sector Management',
-    subtitle: 'Manage usage categories used across email checks and reports.',
+    title: 'Departments',
+    subtitle: 'Manage departments and project categories used across contact records and reports.',
     adminOnly: true,
   },
   users: {
-    title: 'User Management',
-    subtitle: 'Control which Google accounts can access the shared database and their roles.',
+    title: 'Team & Roles',
+    subtitle: 'Control which Google accounts can access the shared workspace and their roles.',
     adminOnly: true,
   },
   activity: {
-    title: 'Activity History',
-    subtitle: 'Immutable audit trail of logins, checks, registrations, duplicates, and edits.',
+    title: 'Audit Log',
+    subtitle: 'Immutable audit trail of logins, lookups, records, and updates.',
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Configure database preferences, export Apps Script files, and review deployment steps.',
+    subtitle: 'Configure workspace preferences, permissions, and deployment details.',
     adminOnly: true,
   },
 };
@@ -543,15 +524,15 @@ export default function App() {
   const handleRequestRegister = async (data: CheckResultData) => {
     setConfirmState({
       isOpen: true,
-      title: 'Confirm Email Registration',
+      title: 'Confirm Contact Assignment',
       description:
-        'This will append a new record to the Email_Records worksheet after repeating the duplicate check.',
+        'This will save a new contact-department record after verifying it is not already assigned to this department.',
       details: [
         { label: 'Normalized Email', value: data.normalizedEmail },
-        { label: 'Usage Sector', value: data.sectorName },
+        { label: 'Department', value: data.sectorName },
         { label: 'Notes', value: data.notes || 'None' },
       ],
-      confirmLabel: 'Confirm & Register',
+      confirmLabel: 'Confirm & Save',
       variant: 'primary',
       onConfirm: () =>
         runConfirmed(async () => {
@@ -562,13 +543,13 @@ export default function App() {
           try {
             const res = await apiRegisterEmail(data.email, data.sectorId, data.notes);
             if (res.status === 'DUPLICATE') {
-              pushToast('error', 'Duplicate Blocked', res.message);
+              pushToast('error', 'Already Assigned', res.message);
               setCheckerExternalResult(res as ApiResponse<CheckResultData>);
             } else if (res.success) {
-              pushToast('success', 'Email Registered', res.message);
+              pushToast('success', 'Contact Saved', res.message);
               setCheckerExternalResult(null);
             } else {
-              pushToast('error', 'Registration Failed', res.message);
+              pushToast('error', 'Save Failed', res.message);
             }
             await syncDatabase(firebaseUser.email);
           } catch (err) {
@@ -585,13 +566,13 @@ export default function App() {
   const handleArchiveRecord = (record: SheetEmailRecord) => {
     setConfirmState({
       isOpen: true,
-      title: 'Archive Email Record',
+      title: 'Archive Contact Record',
       description:
-        'Archived records remain visible in searches and continue to reserve this email-sector combination so it cannot be accidentally re-registered.',
+        'Archived records remain visible in searches and keep this contact-department assignment on record so your team avoids accidental double outreach.',
       details: [
         { label: 'Record ID', value: record.recordId },
         { label: 'Email', value: record.normalizedEmail },
-        { label: 'Sector', value: record.sectorName },
+        { label: 'Department', value: record.sectorName },
       ],
       confirmLabel: 'Archive Record',
       variant: 'warning',
@@ -715,9 +696,9 @@ export default function App() {
   const handleDeleteRecords = (recordIds: string[], label: string) => {
     setConfirmState({
       isOpen: true,
-      title: 'Permanently Delete Email Records',
+      title: 'Permanently Delete Contact Records',
       description:
-        'This removes the selected rows from the Email_Records worksheet permanently. Unlike archiving, deleted email-sector pairs will no longer be blocked as duplicates and this cannot be undone.',
+        'This removes the selected rows from the Email_Records worksheet permanently. Unlike archiving, deleted contact-department assignments will no longer be reserved and this cannot be undone.',
       details: [
         { label: 'Selection', value: label },
         { label: 'Records to Delete', value: `${recordIds.length} record${recordIds.length === 1 ? '' : 's'}` },
@@ -969,19 +950,16 @@ export default function App() {
     const isAdmin = currentUser?.role === 'ADMIN';
     const items: Array<{ id: NavPage; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'checker', label: 'Email Checker', icon: SearchCheck },
-      { id: 'records', label: 'Email Records', icon: Database },
-      { id: 'daily', label: 'Daily Work', icon: ClipboardList },
-      { id: 'domaininbox', label: '@newmail.store Inbox', icon: Inbox },
-      { id: 'tempmail', label: 'Temp Mail', icon: Mail },
-      { id: 'customdomain', label: 'Custom Domain', icon: Globe, adminOnly: true },
-      { id: 'billing', label: 'Billing & Pro', icon: CreditCard },
+      { id: 'checker', label: 'Contact Lookup', icon: SearchCheck },
+      { id: 'records', label: 'Contact Directory', icon: Database },
+      { id: 'daily', label: 'Daily Work Logs', icon: ClipboardList },
+      { id: 'billing', label: 'Plans & Billing', icon: CreditCard },
       { id: 'team', label: 'My Team', icon: UsersRound },
       { id: 'teamreport', label: 'Team Report', icon: BarChart3 },
       { id: 'support', label: 'Priority Support', icon: LifeBuoy },
-      { id: 'sectors', label: 'Sector Management', icon: FolderKanban, adminOnly: true },
-      { id: 'users', label: 'User Management', icon: Users, adminOnly: true },
-      { id: 'activity', label: 'Activity History', icon: Activity },
+      { id: 'sectors', label: 'Departments', icon: FolderKanban, adminOnly: true },
+      { id: 'users', label: 'Team & Roles', icon: Users, adminOnly: true },
+      { id: 'activity', label: 'Audit Log', icon: Activity },
       { id: 'settings', label: 'Settings', icon: Settings, adminOnly: true },
     ];
     return items.filter((item) => !item.adminOnly || isAdmin);
@@ -1076,7 +1054,7 @@ export default function App() {
         <div className="flex h-16 items-center border-b border-slate-100 px-4">
           <img
             src="/newmail-logo.png"
-            alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
+            alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
             className="h-12 w-auto max-w-full shrink-0 object-contain bg-white"
           />
         </div>
@@ -1138,7 +1116,7 @@ export default function App() {
               <div className="flex items-center min-w-0">
                 <img
                   src="/newmail-logo.png"
-                  alt="NewMail.store — Smart Email Management, Track Every Usage, Receive OTPs Instantly"
+                  alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
                   className="h-11 w-auto max-w-full shrink-0 object-contain bg-white"
                 />
               </div>
@@ -1310,28 +1288,6 @@ export default function App() {
               }}
               onViewRecord={(rec) => setDetailRecord(rec)}
             />
-          )}
-
-          {activePage === 'domaininbox' && (
-            <CustomDomainInbox
-              currentUser={currentUser}
-              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
-              onNavigateBilling={() => setActivePage('billing')}
-              onNotify={pushToast}
-            />
-          )}
-
-          {activePage === 'tempmail' && (
-            <TempMailView
-              currentUser={currentUser}
-              planTier={(currentUser.role === 'ADMIN' || billingStatus?.effectivePlan === 'PRO' ? 'PRO' : 'FREE') as PlanTier}
-              onNavigateBilling={() => setActivePage('billing')}
-              onNotify={pushToast}
-            />
-          )}
-
-          {activePage === 'customdomain' && currentUser.role === 'ADMIN' && (
-            <CustomDomainAdminView users={snapshot.users} onNotify={pushToast} />
           )}
 
           {activePage === 'billing' && (

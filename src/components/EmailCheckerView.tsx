@@ -117,9 +117,9 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       {/* Check form */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 xl:col-span-6">
-        <h2 className="text-lg font-semibold text-slate-900">Check Email Availability</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Look Up Contact Assignment</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Verifies live against <span className="font-mono text-xs text-slate-900">Email_Records</span>. Same email is allowed in different sectors, but blocked twice in the same sector.
+          Verifies live against <span className="font-mono text-xs text-slate-900">Email_Records</span>. The same contact can be assigned across multiple departments, with one entry per department to avoid double outreach.
         </p>
 
         <form onSubmit={handleCheck} className="mt-6 space-y-5" noValidate>
@@ -146,7 +146,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
 
           <div>
             <label htmlFor="checker-sector" className="block text-sm font-medium text-slate-800">
-              Usage Sector <span className="text-red-700">*</span>
+              Department / Sector <span className="text-red-700">*</span>
             </label>
             <select
               id="checker-sector"
@@ -158,7 +158,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
             >
               {activeSectors.length === 0 ? (
-                <option value="">No active sectors available</option>
+                <option value="">No active departments available</option>
               ) : (
                 activeSectors.map((sector) => (
                   <option key={sector.sectorId} value={sector.sectorId}>
@@ -179,7 +179,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
               maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Account owner, purpose, recovery reference, or campaign name..."
+              placeholder="Contact owner, client project, department note, or campaign reference..."
               className="mt-1.5 w-full resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
             />
             <p className="mt-1 text-right text-xs text-slate-400 tabular-nums">
@@ -201,7 +201,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
-              {isChecking ? 'Checking Google Sheets...' : 'Check Email'}
+              {isChecking ? 'Checking Google Sheets...' : 'Look Up Contact'}
             </button>
             <button
               type="button"
@@ -234,25 +234,25 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
 
         {!isChecking && !result && (
           <section className="rounded-xl border border-slate-200 bg-white p-6">
-            <h3 className="text-base font-semibold text-slate-900">Duplicate Policy Rules</h3>
+            <h3 className="text-base font-semibold text-slate-900">Department Assignment Rules</h3>
             <p className="mt-1 text-sm text-slate-600">
-              Every registration repeats the duplicate check directly against Google Sheets before writing.
+              Every assignment verifies directly against Google Sheets before saving to keep department records unique.
             </p>
             <dl className="mt-5 divide-y divide-slate-100 border-t border-slate-100 text-sm">
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-slate-700">Same Email + Same Sector</dt>
-                <dd className="text-xs font-semibold text-red-700">Duplicate (Blocked)</dd>
+                <dt className="text-slate-700">Same Contact + Same Department</dt>
+                <dd className="text-xs font-semibold text-red-700">Already Assigned</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-slate-700">Same Email + Different Sector</dt>
+                <dt className="text-slate-700">Same Contact + Different Department</dt>
                 <dd className="text-xs font-semibold text-emerald-700">Allowed</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-slate-700">New Email + Any Active Sector</dt>
+                <dt className="text-slate-700">New Contact + Any Active Department</dt>
                 <dd className="text-xs font-semibold text-emerald-700">Allowed</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-slate-700">Archived Email-Sector Record</dt>
+                <dt className="text-slate-700">Archived Department Record</dt>
                 <dd className="text-xs font-semibold text-amber-700">Remains Reserved</dd>
               </div>
             </dl>
@@ -266,9 +266,9 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
                 <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Email Available!</h3>
+                <h3 className="text-lg font-bold text-slate-900">Ready to Assign</h3>
                 <p className="mt-1 text-sm text-slate-700">
-                  This email has not been registered in the selected sector.
+                  This contact email is not yet assigned in the selected department.
                 </p>
               </div>
             </div>
@@ -281,7 +281,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4 py-3">
-                <dt className="text-slate-500">Sector</dt>
+                <dt className="text-slate-500">Department</dt>
                 <dd className="text-xs font-semibold text-slate-900">{result.data.sectorName}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-4 py-3">
@@ -309,7 +309,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-800 whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Register Email
+                Save Contact Record
               </button>
               <span className="text-xs text-slate-600">
                 Requires confirmation before saving to Google Sheets.
@@ -325,9 +325,9 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
                 <ShieldAlert className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Email Already Used!</h3>
+                <h3 className="text-lg font-bold text-slate-900">Already Assigned in Department</h3>
                 <p className="mt-1 text-sm text-slate-700">
-                  This email has already been registered in this sector.
+                  This contact email is already assigned to this department.
                 </p>
               </div>
             </div>
@@ -341,19 +341,19 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 py-3">
-                  <dt className="text-slate-500">Existing Sector</dt>
+                  <dt className="text-slate-500">Assigned Department</dt>
                   <dd className="text-xs font-semibold text-slate-900">
                     {result.data.existingRecord.sectorName}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 py-3">
-                  <dt className="text-slate-500">Original Registration</dt>
+                  <dt className="text-slate-500">Assigned Date</dt>
                   <dd className="font-mono text-xs text-slate-700 tabular-nums">
                     {formatDateTime(result.data.existingRecord.createdAt)}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 py-3">
-                  <dt className="text-slate-500">Registered By</dt>
+                  <dt className="text-slate-500">Assigned By</dt>
                   <dd className="text-xs text-slate-700">
                     {result.data.existingRecord.createdBy} ({result.data.existingRecord.createdByEmail})
                   </dd>
@@ -403,7 +403,7 @@ export const EmailCheckerView: React.FC<EmailCheckerViewProps> = ({
               Existing usage for {result.data.normalizedEmail}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Registered in {otherSectorUsages.length} sector{otherSectorUsages.length === 1 ? '' : 's'} so far.
+              Assigned in {otherSectorUsages.length} department{otherSectorUsages.length === 1 ? '' : 's'} so far.
             </p>
             <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
               {otherSectorUsages.map((rec) => (

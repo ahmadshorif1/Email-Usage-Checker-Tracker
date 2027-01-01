@@ -132,7 +132,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
             <h2 className="text-base font-bold text-slate-900">Business / Agency Feature</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
               Upgrade to <strong>Business / Agency</strong> to invite your team members by Gmail and share Pro features
-              (unlimited <code>@newmail.store</code> mailboxes, private locked inboxes, CSV exports, and Priority Support)
+              (unlimited department records, full work reports, CSV exports, and Priority Support)
               under one subscription.
             </p>
           </div>
@@ -149,7 +149,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
           </li>
           <li className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-700" />
-            <span>Automatic Pro &amp; private mailbox inheritance</span>
+            <span>Automatic Pro &amp; workspace access inheritance</span>
           </li>
           <li className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-700" />
@@ -191,7 +191,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
               ? `You are using an active team seat provided by ${team.ownerEmail}.`
               : isAdmin
                 ? 'Manage all Business/Agency team seat assignments across the platform.'
-                : `Invited team members automatically inherit Pro access, private mailboxes, and Priority Support.`}
+                : `Invited team members automatically inherit Pro access, full reports, and Priority Support.`}
           </p>
         </div>
 
@@ -247,7 +247,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 maxLength={120}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Verification Team"
+                placeholder="e.g. Operations Team"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>

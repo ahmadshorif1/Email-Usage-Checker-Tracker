@@ -1,7 +1,7 @@
 {
-  "name": "NewMail.store — Email Checker, Team Tracker & OTP Inbox",
+  "name": "NewMail.store — Team Operations, Contact Directory & Work Tracker",
   "short_name": "NewMail.store",
-  "description": "Verify email availability by sector, prevent duplicates, track team work hours, and receive OTP codes via @newmail.store or temp mail.",
+  "description": "Organize team contacts by department, prevent duplicate outreach, track daily work hours, and manage role-based workspace operations in your private Google Sheet.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",

@@ -64,15 +64,15 @@ export const SectorsView: React.FC<SectorsViewProps> = ({
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-slate-900">Create New Sector</h2>
+        <h2 className="text-base font-semibold text-slate-900">Create New Department</h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Duplicate sector names are blocked. Sectors containing records are deactivated rather than deleted.
+          Department names must be unique. Departments containing records are deactivated rather than deleted.
         </p>
 
         <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="md:col-span-4">
             <label htmlFor="sector-name" className="block text-xs font-medium text-slate-700">
-              Sector Name <span className="text-red-700">*</span>
+              Department Name <span className="text-red-700">*</span>
             </label>
             <input
               id="sector-name"
@@ -97,7 +97,7 @@ export const SectorsView: React.FC<SectorsViewProps> = ({
               maxLength={240}
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="Brief note about what registrations belong in this sector"
+              placeholder="Brief note about what contacts or projects belong in this department"
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -107,7 +107,7 @@ export const SectorsView: React.FC<SectorsViewProps> = ({
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Add Sector
+              Add Department
             </button>
           </div>
         </form>

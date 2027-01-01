@@ -535,7 +535,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
         <section className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center">
           <p className="text-sm font-medium text-slate-800">No activity logs found</p>
           <p className="mt-1 text-xs text-slate-500">
-            Actions such as checks, registrations, duplicate blocks, and user updates are logged automatically.
+            Actions such as lookups, contact assignments, repeated lookup alerts, and user updates are logged automatically.
           </p>
         </section>
       ) : viewMode === 'monthly' ? (

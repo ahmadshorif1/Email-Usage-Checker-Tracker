@@ -951,7 +951,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(200).json({
           success: true,
           status: 'DUPLICATE',
-          message: 'This email has already been registered in this sector.',
+          message: 'This contact email is already assigned to this department.',
           data: {
             email: rawEmail,
             normalizedEmail: normEmail,
@@ -968,7 +968,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       res.status(200).json({
         success: true,
         status: 'AVAILABLE',
-        message: 'This email has not been registered in the selected sector.',
+        message: 'This contact email is not yet assigned in the selected department.',
         data: {
           email: rawEmail,
           normalizedEmail: normEmail,
@@ -1006,7 +1006,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(200).json({
           success: true,
           status: 'DUPLICATE',
-          message: 'Registration blocked: this email was already registered in this sector.',
+          message: 'Already assigned: this contact email is already saved in this department.',
           data: {
             email: rawEmail,
             normalizedEmail: normEmail,
@@ -1048,7 +1048,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       res.status(200).json({
         success: true,
         status: 'OK',
-        message: `${normEmail} has been registered in ${sector.sectorName}.`,
+        message: `${normEmail} has been assigned to ${sector.sectorName}.`,
         data: {
           rowIndex: records.length + 2,
           recordId,

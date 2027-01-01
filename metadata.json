@@ -1,6 +1,6 @@
 {
   "name": "Email Usage Checker & Tracker",
-  "description": "Smart Email Management. Track Every Usage. Prevent Duplicates. Backed by live Google Sheets.",
+  "description": "Team Operations, Contact Directory & Work-Hour Tracker. Backed by your private Google Sheets workspace.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

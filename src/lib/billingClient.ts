@@ -1,5 +1,5 @@
 import { getFirebaseIdToken } from './googleAuth';
-import { AdminBillingOverview, BillingGateway, BillingStatus, WalletCurrency } from '../types';
+import { AdminBillingOverview, BillingGateway, BillingStatus } from '../types';
 
 export class BillingApiError extends Error {
   code?: string;
@@ -54,7 +54,7 @@ export function apiGetBillingStatus(): Promise<BillingStatus> {
 }
 
 export function apiCreateCheckout(
-  gateway: Exclude<BillingGateway, 'ADMIN' | 'WALLET'>,
+  gateway: Exclude<BillingGateway, 'ADMIN'>,
   planId?: string
 ): Promise<{ checkoutUrl: string; gateway: string }> {
   return callBillingApi('create-checkout', {
@@ -63,41 +63,12 @@ export function apiCreateCheckout(
   });
 }
 
-export function apiCreateTopup(
-  gateway: Exclude<BillingGateway, 'ADMIN' | 'WALLET'>,
-  amount: number
-): Promise<{ checkoutUrl: string; gateway: string }> {
-  return callBillingApi('create-topup', {
-    method: 'POST',
-    body: { gateway, amount },
-  });
-}
-
-export function apiWalletPurchase(
-  planId: string,
-  currency: WalletCurrency
-): Promise<{
-  ok: boolean;
-  planId: string;
-  expiresAt: string;
-  newBalance: number;
-  currency: WalletCurrency;
-  message: string;
-}> {
-  return callBillingApi('wallet-purchase', {
-    method: 'POST',
-    body: { planId, currency },
-  });
-}
-
 export interface VerifyPaymentResponse {
   ok: boolean;
   purpose?: string;
   activated?: boolean;
-  credited?: boolean;
   alreadyProcessed: boolean;
   expiresAt?: string;
-  balance?: number;
   planId?: string;
   message: string;
 }
@@ -129,38 +100,5 @@ export function apiAdminSetPlan(payload: {
   return callBillingApi('admin-set-plan', {
     method: 'POST',
     body: payload,
-  });
-}
-
-export function apiAdminAdjustWallet(payload: {
-  email: string;
-  currency: WalletCurrency;
-  amount: number;
-  note?: string;
-}): Promise<{ ok: boolean; newBalance: number; currency: WalletCurrency; message: string }> {
-  return callBillingApi('admin-adjust-wallet', {
-    method: 'POST',
-    body: payload,
-  });
-}
-
-export function apiClaimNewYearTrial(): Promise<{
-  ok: boolean;
-  expiresAt: string;
-  message: string;
-}> {
-  return callBillingApi('claim-newyear-trial', {
-    method: 'POST',
-  });
-}
-
-export function apiClaimReferral(referralCode: string): Promise<{
-  ok: boolean;
-  expiresAt: string;
-  message: string;
-}> {
-  return callBillingApi('claim-referral', {
-    method: 'POST',
-    body: { referralCode },
   });
 }

@@ -195,7 +195,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
 
   const handleExportCsv = () => {
     if (!canExportCsv) {
-      onRequirePro?.('CSV export of Email Records');
+      onRequirePro?.('CSV export of Contact Records');
       return;
     }
     const headers = [
@@ -344,7 +344,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 setSearch(e.target.value);
                 resetSelectionAndPage();
               }}
-              placeholder="Search email, record ID, or notes..."
+              placeholder="Search contact email, record ID, or notes..."
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
             />
           </div>
@@ -359,7 +359,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
               }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
             >
-              <option value="ALL">All Sectors</option>
+              <option value="ALL">All Departments</option>
               {snapshot.sectors.map((s) => (
                 <option key={s.sectorId} value={s.sectorId}>
                   {s.sectorName}
@@ -579,7 +579,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         <section className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center">
           <p className="text-sm font-medium text-slate-800">No records match the current filters</p>
           <p className="mt-1 text-xs text-slate-500">
-            Archived records remain searchable here and continue to reserve their email-sector combination.
+            Archived records remain searchable here and continue to reserve their contact-department assignment.
           </p>
         </section>
       ) : viewMode === 'monthly' ? (
@@ -647,9 +647,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                             </th>
                           )}
                           <th className={`${isAdmin ? 'px-3' : 'px-5'} py-2.5`}>Record ID</th>
-                          <th className="px-4 py-2.5">Normalized Email</th>
-                          <th className="px-4 py-2.5">Sector</th>
-                          <th className="px-4 py-2.5">Registered By</th>
+                          <th className="px-4 py-2.5">Contact Email</th>
+                          <th className="px-4 py-2.5">Department</th>
+                          <th className="px-4 py-2.5">Assigned By</th>
                           <th className="px-4 py-2.5">Created</th>
                           <th className="px-4 py-2.5">Status</th>
                           <th className="px-5 py-2.5 text-right">Actions</th>
@@ -683,9 +683,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                     </th>
                   )}
                   <th className={`${isAdmin ? 'px-3' : 'px-5'} py-3`}>Record ID</th>
-                  <th className="px-4 py-3">Normalized Email</th>
-                  <th className="px-4 py-3">Sector</th>
-                  <th className="px-4 py-3">Registered By</th>
+                  <th className="px-4 py-3">Contact Email</th>
+                  <th className="px-4 py-3">Department</th>
+                  <th className="px-4 py-3">Assigned By</th>
                   <th className="px-4 py-3">Created</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-5 py-3 text-right">Actions</th>

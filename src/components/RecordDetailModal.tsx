@@ -98,7 +98,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Registered At</dt>
+              <dt className="text-xs font-medium text-slate-500">Assigned At</dt>
               <dd className="mt-0.5 font-mono text-xs text-slate-800 tabular-nums">
                 {formatDateTime(record.createdAt)}
               </dd>
@@ -110,7 +110,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({
               </dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs font-medium text-slate-500">Registered By</dt>
+              <dt className="text-xs font-medium text-slate-500">Assigned By</dt>
               <dd className="mt-0.5 text-xs text-slate-800">
                 {record.createdBy} ({record.createdByEmail})
               </dd>
@@ -145,10 +145,10 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({
 
           <div className="border-t border-slate-100 pt-5">
             <h3 className="text-sm font-semibold text-slate-900">
-              Cross-Sector Usage History ({usageHistory.length})
+              Cross-Department Assignment History ({usageHistory.length})
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              All sectors where this exact normalized email is registered.
+              All departments where this exact contact email is currently assigned.
             </p>
             <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50/50">
               {usageHistory.map((item) => (

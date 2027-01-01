@@ -381,7 +381,7 @@ export const TeamReportView: React.FC<TeamReportViewProps> = ({
     if (activeTab === 'summary') {
       downloadCsv(
         `team-summary-${range.toLowerCase()}-${stamp}.csv`,
-        ['Member Name', 'Email', 'New Emails', 'Duplicates Blocked', 'Total Checks', 'Active Records', 'Shifts', 'Active Minutes', 'Last Active'],
+        ['Member Name', 'Email', 'New Contacts', 'Repeated Lookups', 'Total Checks', 'Active Records', 'Shifts', 'Active Minutes', 'Last Active'],
         summaryRows.map((r) => [
           r.name,
           r.email,
@@ -581,11 +581,11 @@ export const TeamReportView: React.FC<TeamReportViewProps> = ({
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">New Emails</p>
+          <p className="text-xs font-medium text-slate-500">New Contacts</p>
           <p className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">{totals.newCount}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Duplicates Blocked</p>
+          <p className="text-xs font-medium text-slate-500">Repeated Lookups</p>
           <p className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">{totals.duplicateCount}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -613,8 +613,8 @@ export const TeamReportView: React.FC<TeamReportViewProps> = ({
                     <th className="px-4 py-3 text-right">Active Time</th>
                     <th className="px-4 py-3 text-right">Shifts</th>
                     <th className="px-4 py-3 text-right">New</th>
-                    <th className="px-4 py-3 text-right">Duplicates</th>
-                    <th className="px-4 py-3 text-right">Checks</th>
+                    <th className="px-4 py-3 text-right">Repeated</th>
+                    <th className="px-4 py-3 text-right">Lookups</th>
                     <th className="px-4 py-3 text-right">Records</th>
                     <th className="px-5 py-3 text-right">Last Active</th>
                   </tr>

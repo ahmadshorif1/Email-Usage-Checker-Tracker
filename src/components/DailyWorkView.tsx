@@ -222,7 +222,7 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
       onRequirePro?.('CSV export of Daily Work Reports');
       return;
     }
-    const headers = ['Date', 'Worker_Name', 'Worker_Email', 'New_Registered', 'Duplicates_Blocked', 'Total_Handled'];
+    const headers = ['Date', 'Worker_Name', 'Worker_Email', 'New_Contacts_Assigned', 'Repeated_Lookups', 'Total_Handled'];
     const rows = filteredWorkerDays.map((r) => [
       r.date,
       r.workerName,
@@ -345,26 +345,26 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
           </div>
         </div>
         <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-          Duplicate counts are stored in the compact <span className="font-mono font-medium text-slate-700">Daily_Stats</span> sheet (only 1 row per worker per day) so Activity History stays clean and lightweight.
+          Lookup totals are stored in the compact <span className="font-mono font-medium text-slate-700">Daily_Stats</span> sheet (only 1 row per worker per day) so Activity History stays clean and lightweight.
         </p>
       </section>
 
       {/* KPI Strip */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">New Registered</p>
+          <p className="text-xs font-medium text-slate-500">New Contacts Assigned</p>
           <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">{kpis.newCount}</p>
-          <p className="mt-1 text-xs text-slate-400">Saved email-sector records</p>
+          <p className="mt-1 text-xs text-slate-400">Saved contact-department records</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">Duplicates Found</p>
+          <p className="text-xs font-medium text-slate-500">Repeated Lookups</p>
           <p className="mt-2 text-2xl font-bold text-amber-700 tabular-nums">{kpis.duplicateCount}</p>
-          <p className="mt-1 text-xs text-slate-400">Already-used checks blocked</p>
+          <p className="mt-1 text-xs text-slate-400">Already-assigned contacts found</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <p className="text-xs font-medium text-slate-500">Total Handled</p>
           <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{kpis.totalHandled}</p>
-          <p className="mt-1 text-xs text-slate-400">New + duplicate combined</p>
+          <p className="mt-1 text-xs text-slate-400">New + repeated combined</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <p className="text-xs font-medium text-slate-500">Active Workers</p>
@@ -392,8 +392,8 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
                 <tr>
                   <th className="px-5 py-3">Worker</th>
                   <th className="px-4 py-3 text-right">Days Active</th>
-                  <th className="px-4 py-3 text-right">New Registered</th>
-                  <th className="px-4 py-3 text-right">Duplicates Found</th>
+                  <th className="px-4 py-3 text-right">New Assigned</th>
+                  <th className="px-4 py-3 text-right">Repeated Lookups</th>
                   <th className="px-5 py-3 text-right">Total Handled</th>
                 </tr>
               </thead>
@@ -440,7 +440,7 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
                   <th className="px-5 py-3">Date</th>
                   <th className="px-4 py-3">Worker</th>
                   <th className="px-4 py-3 text-right">New</th>
-                  <th className="px-4 py-3 text-right">Duplicates</th>
+                  <th className="px-4 py-3 text-right">Repeated</th>
                   <th className="px-5 py-3 text-right">Total</th>
                 </tr>
               </thead>
@@ -476,10 +476,10 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
         <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              Registered Emails ({filteredRecords.length})
+              Assigned Contacts ({filteredRecords.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Emails registered in the selected period (pulled directly from Email_Records).
+              Contacts assigned during the selected period (pulled directly from Email_Records).
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -498,7 +498,7 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
         </div>
         {filteredRecords.length === 0 ? (
           <div className="px-6 py-10 text-center text-xs text-slate-500">
-            No new emails were registered during this period.
+            No new contacts were assigned during this period.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -506,8 +506,8 @@ export const DailyWorkView: React.FC<DailyWorkViewProps> = ({
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Time</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Sector</th>
+                  <th className="px-4 py-3">Contact Email</th>
+                  <th className="px-4 py-3">Department</th>
                   <th className="px-4 py-3">Worker</th>
                   <th className="px-5 py-3 text-right">View</th>
                 </tr>

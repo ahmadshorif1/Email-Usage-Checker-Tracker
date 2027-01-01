@@ -238,7 +238,7 @@ export const SupportView: React.FC<SupportViewProps> = ({
                 required
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. Need help adding a team member or mailbox"
+                placeholder="e.g. Need help adding a team member or department"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>

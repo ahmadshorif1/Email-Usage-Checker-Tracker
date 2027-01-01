@@ -25,9 +25,6 @@ export type NavPage =
   | 'checker'
   | 'records'
   | 'daily'
-  | 'domaininbox'
-  | 'tempmail'
-  | 'customdomain'
   | 'billing'
   | 'team'
   | 'teamreport'
@@ -148,10 +145,8 @@ export interface ConfirmationState {
 }
 
 export type PlanTier = 'FREE' | 'PRO';
-export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'WALLET' | 'ADMIN' | 'PROMO';
+export type BillingGateway = 'UDDOKTAPAY' | 'POLAR' | 'ADMIN';
 export type SubscriptionState = 'FREE' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
-export type WalletCurrency = 'BDT' | 'USD';
-export type WalletEntryType = 'TOPUP' | 'PLAN_PURCHASE' | 'REFUND' | 'ADMIN_ADJUST';
 
 export interface PlanConfig {
   planId: string;
@@ -164,24 +159,6 @@ export interface PlanConfig {
   allowCsv: boolean;
   hasPolarProduct: boolean;
   active: boolean;
-}
-
-export interface WalletLedgerItem {
-  entryId: string;
-  email: string;
-  currency: WalletCurrency;
-  type: WalletEntryType;
-  amount: number;
-  referenceId: string;
-  gateway: BillingGateway;
-  note: string;
-  createdAt: string;
-}
-
-export interface WalletStatus {
-  bdt: number;
-  usd: number;
-  ledger: WalletLedgerItem[];
 }
 
 export interface PaymentItem {
@@ -212,7 +189,7 @@ export interface SubscriptionItem {
 export interface BillingPricing {
   bdt: number;
   usd: number;
-  freeMailboxLimit: number;
+  freeSectorLimit: number;
 }
 
 export interface BillingStatus {
@@ -226,35 +203,12 @@ export interface BillingStatus {
   expiresAt: string;
   pricing: BillingPricing;
   plans: PlanConfig[];
-  wallet: WalletStatus;
-  creditPacks: {
-    bdt: number[];
-    usd: number[];
-  };
   gateways: {
     uddoktapay: boolean;
     polar: boolean;
   };
   payments: PaymentItem[];
   teamOwnerEmail?: string;
-  promo?: NewYearPromoStatus;
-}
-
-export interface NewYearPromoStatus {
-  active: boolean;
-  code: string;
-  discountPercent: number;
-  trialDays: number;
-  referralDays: number;
-  startsAt: string;
-  endsAt: string;
-  trialEligible: boolean;
-  trialClaimed: boolean;
-  trialIneligibleReason?: string;
-  referralCode: string;
-  referralEligibleToClaim: boolean;
-  referralClaimed: boolean;
-  referralsCompleted: number;
 }
 
 export interface TeamMemberItem {
@@ -323,12 +277,9 @@ export interface AdminBillingOverview {
     totalPayments: number;
     revenueBdt: number;
     revenueUsd: number;
-    totalWalletBdt: number;
-    totalWalletUsd: number;
   };
   plans: PlanConfig[];
   subscriptions: SubscriptionItem[];
   payments: PaymentItem[];
-  walletLedger: WalletLedgerItem[];
 }
 
