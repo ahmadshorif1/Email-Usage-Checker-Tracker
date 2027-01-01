@@ -603,7 +603,7 @@ async function ensureTab(spreadsheetId: string, token: string, tabName: string) 
           addSheet: {
             properties: {
               title: tabName,
-              gridProperties: { frozenRowCount: 1, columnCount: Math.max((SHEET_HEADERS[tabName] || []).length, 8), rowCount: 1000 },
+              gridProperties: { frozenRowCount: 1, columnCount: Math.max((SHEET_HEADERS[tabName] || []).length, 12), rowCount: 1000 },
             },
           },
         },
@@ -1012,9 +1012,26 @@ export default async function handler(req: ReqLike, res: ResLike) {
         SHEET_NAMES.ACTIVITY_LOGS,
         SHEET_NAMES.SETTINGS,
       ];
+      // Auto-recreate any missing required worksheet (e.g. if deleted or renamed in Google Sheets)
+      for (const tabName of baseTabs) {
+        if (!tabTitles.has(tabName)) {
+          await ensureTab(spreadsheetId, saToken, tabName);
+          tabTitles.add(tabName);
+        }
+      }
+      const tabRangeMap: Record<string, string> = {
+        [SHEET_NAMES.USERS]: 'A1:H',
+        [SHEET_NAMES.SECTORS]: 'A1:H',
+        [SHEET_NAMES.EMAIL_RECORDS]: 'A1:K',
+        [SHEET_NAMES.ACTIVITY_LOGS]: 'A1:H',
+        [SHEET_NAMES.SETTINGS]: 'A1:C',
+        [SHEET_NAMES.DAILY_STATS]: 'A1:F',
+      };
       const hasDaily = tabTitles.has(SHEET_NAMES.DAILY_STATS);
       const fetchTabs = hasDaily ? [...baseTabs, SHEET_NAMES.DAILY_STATS] : baseTabs;
-      const ranges = fetchTabs.map((t) => `ranges=${encodeRange(t, 'A1:K')}`).join('&');
+      const ranges = fetchTabs
+        .map((t) => `ranges=${encodeRange(t, tabRangeMap[t] || 'A1:K')}`)
+        .join('&');
       const data = await sheetsFetch<{ valueRanges: Array<{ values?: string[][] }> }>(
         `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?${ranges}`,
         saToken
