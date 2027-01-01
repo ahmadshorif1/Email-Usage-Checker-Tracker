@@ -1,7 +1,7 @@
 {
   "redirects": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|__/).*)",
       "has": [
         {
           "type": "host",
