@@ -561,7 +561,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
         <p className="text-xs leading-relaxed text-slate-600">
           All subscription payments are processed securely by <strong>UddoktaPay</strong> (Bangladesh) or{' '}
-          <strong>Polar.sh</strong> (International). NewMail.store never sees or stores your bKash PIN,
+          <strong>Polar.sh</strong> (International). TeamWorkspace.site never sees or stores your bKash PIN,
           Nagad PIN, or credit card details. You can review our cancellation and refund terms anytime in the{' '}
           <a href="/terms-of-service.html" target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
             Terms of Service

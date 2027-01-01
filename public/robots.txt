@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.newmail.store/sitemap.xml
+Sitemap: https://www.teamworkspace.site/sitemap.xml

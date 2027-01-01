@@ -36,9 +36,9 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/newmail-logo.png"
-              alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
-              className="h-12 w-auto shrink-0 rounded-lg object-contain bg-white"
+              src="/teamworkspace-logo.png"
+              alt="TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker"
+              className="h-8 sm:h-9 w-auto shrink-0 object-contain bg-white"
             />
           </div>
           <nav className="hidden items-center gap-5 text-xs font-medium text-slate-600 sm:flex whitespace-nowrap">
@@ -56,13 +56,13 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
           <div className="grid w-full grid-cols-1 items-stretch gap-10 lg:grid-cols-12">
             <div className="flex flex-col justify-center lg:col-span-7">
               <p className="text-sm font-semibold text-blue-700">
-                B2B Team Operations Platform · newmail.store
+                B2B Team Operations Platform · teamworkspace.site
               </p>
               <h1 className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
                 Organize Team Contacts. Track Work Hours. Manage Operations Cleanly.
               </h1>
               <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
-                NewMail.store is an internal workspace for operations teams and agencies to maintain a shared contact directory by department, avoid double outreach, monitor daily work hours and shift logs, and generate audit-ready CSV reports — all synchronized privately with your team database.
+                TeamWorkspace.site is an internal workspace for operations teams and agencies to maintain a shared contact directory by department, avoid double outreach, monitor daily work hours and shift logs, and generate audit-ready CSV reports — all synchronized privately with your team database.
               </p>
 
               {notice && (
@@ -109,7 +109,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
               <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-7">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    How NewMail.store Is Built
+                    How TeamWorkspace.site Is Built
                   </h2>
                   <p className="mt-1.5 text-sm text-slate-600">
                     Your workspace runs securely on a server-managed backend with role-based permissions and clean operational records:
@@ -136,7 +136,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 <div className="mt-6 flex items-start gap-2 text-xs text-slate-500">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
                   <span>
-                    Independent SaaS platform operated at <strong className="text-slate-700">newmail.store</strong> (separate from newmail.com &amp; newmail.net).
+                    Independent B2B SaaS platform operated at <strong className="text-slate-700">teamworkspace.site</strong> with server-side role-based isolation.
                   </span>
                 </div>
               </div>
@@ -237,7 +237,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   step: '01',
                   title: 'Sign in with Google',
                   description:
-                    'Authenticate securely with standard Google Sign-In. NewMail.store only verifies your email address and display name—never your personal inbox or Drive files.',
+                    'Authenticate securely with standard Google Sign-In. TeamWorkspace.site only verifies your email address and display name—never your personal inbox or Drive files.',
                 },
                 {
                   step: '02',
@@ -399,13 +399,13 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                   </h2>
                   <ul className="space-y-1.5 text-xs leading-relaxed text-slate-700">
                     <li>
-                      <strong>Internal Operations Software:</strong> NewMail.store is strictly a team contact directory, department assignment ledger, and work-hour tracking SaaS. We do not offer email hosting, disposable/temporary email services, or verification-code inboxes.
+                      <strong>Internal Operations Software:</strong> TeamWorkspace.site is strictly a team contact directory, department assignment ledger, and work-hour tracking SaaS. We do not offer email hosting, disposable/temporary email services, or verification-code inboxes.
                     </li>
                     <li>
                       <strong>Minimal Google Auth Scope:</strong> Standard Google Sign-In is used solely to authenticate workspace members. We never read Gmail messages, personal contacts, or Google Drive files.
                     </li>
                     <li>
-                      <strong>Standard SaaS Billing:</strong> Subscriptions are billed on clear monthly or annual terms via <strong>Polar.sh</strong> or <strong>UddoktaPay</strong>. NewMail.store never sees or stores payment card numbers or mobile banking PINs.
+                      <strong>Standard SaaS Billing:</strong> Subscriptions are billed on clear monthly or annual terms via <strong>Polar.sh</strong> or <strong>UddoktaPay</strong>. TeamWorkspace.site never sees or stores payment card numbers or mobile banking PINs.
                     </li>
                     <li>
                       <strong>Acceptable Use:</strong> Teams must use the platform lawfully for internal record-keeping and operations. Unlawful outreach, spam, fraud, or policy abuse is strictly prohibited.
@@ -433,12 +433,12 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
               {[
                 {
-                  q: 'What is NewMail.store? Is it affiliated with newmail.com?',
-                  a: 'NewMail.store is an independent B2B team operations, contact directory, and work-hour tracking SaaS operated at newmail.store. It is not affiliated with newmail.com or newmail.net.',
+                  q: 'What is TeamWorkspace.site?',
+                  a: 'TeamWorkspace.site is an independent B2B team operations, contact directory, and work-hour tracking SaaS operated at teamworkspace.site. It helps teams coordinate contacts by department and track daily work output cleanly.',
                 },
                 {
                   q: 'Does signing in give access to my Gmail or Google Drive?',
-                  a: 'No. Sign-in uses standard Google authentication solely to verify your identity. NewMail.store never requests access to your personal emails, contacts, or Google Drive files.',
+                  a: 'No. Sign-in uses standard Google authentication solely to verify your identity. TeamWorkspace.site never requests access to your personal emails, contacts, or Google Drive files.',
                 },
                 {
                   q: 'Can the same contact be assigned to multiple departments?',
@@ -454,7 +454,7 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
                 },
                 {
                   q: 'How do I cancel, contact support, or request a refund?',
-                  a: 'Business / Agency teams can open Priority Support tickets directly inside the app. Anyone can email support@newmail.store for cancellation help, support, or refund requests for duplicate/failed charges within 7 days.',
+                  a: 'Business / Agency teams can open Priority Support tickets directly inside the app. Anyone can email support@teamworkspace.site for cancellation help, support, or refund requests for duplicate/failed charges within 7 days.',
                 },
               ].map((item) => (
                 <div
@@ -474,15 +474,15 @@ export const SignedOutScreen: React.FC<SignedOutScreenProps> = ({
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 text-xs text-slate-500 md:flex-row md:items-center">
           <div className="space-y-1">
             <p className="font-semibold text-slate-800">
-              NewMail.store &middot; Team Operations, Contact Directory &amp; Work Tracker
+              TeamWorkspace.site &middot; Team Operations, Contact Directory &amp; Work Tracker
             </p>
             <p>
               Subscriptions secured by Polar.sh (USD) &amp; UddoktaPay (BDT) &middot; Support:{' '}
               <a
-                href="mailto:support@newmail.store"
+                href="mailto:support@teamworkspace.site"
                 className="font-medium text-blue-700 hover:underline"
               >
-                support@newmail.store
+                support@teamworkspace.site
               </a>
             </p>
           </div>
@@ -548,9 +548,9 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/newmail-logo.png"
-              alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
-              className="h-11 w-auto shrink-0 rounded-lg object-contain bg-white"
+              src="/teamworkspace-logo.png"
+              alt="TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker"
+              className="h-8 w-auto shrink-0 object-contain bg-white"
             />
           </div>
           <div className="flex items-center gap-4">
@@ -576,7 +576,7 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
             Connect your Google Sheets database
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-            Select a shared <span className="font-mono text-xs text-slate-900">Email_Usage_Checker_DB</span> spreadsheet so all authorized users synchronize against one central ledger, or create a brand-new database spreadsheet in your Google Drive.
+            Select a shared <span className="font-mono text-xs text-slate-900">Team_Workspace_DB</span> spreadsheet so all authorized users synchronize against one central ledger, or create a brand-new database spreadsheet in your Google Drive.
           </p>
 
           {(error || localError) && (
@@ -596,7 +596,7 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
                   Create new spreadsheet
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                  Creates <span className="font-mono text-xs text-slate-900">Email_Usage_Checker_DB</span> with all 5 tabs, formatted headers, 9 default sectors, default settings, and registers your Google account as the first Administrator.
+                  Creates <span className="font-mono text-xs text-slate-900">Team_Workspace_DB</span> with all required tabs, formatted headers, 7 default departments, default settings, and registers your Google account as the first Administrator.
                 </p>
               </div>
               <button
@@ -606,7 +606,7 @@ export const ConnectSpreadsheetScreen: React.FC<ConnectSpreadsheetProps> = ({
                 className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
               >
                 <Database className="h-4 w-4" aria-hidden="true" />
-                {isLoading ? 'Creating database...' : 'Create Email_Usage_Checker_DB'}
+                {isLoading ? 'Creating database...' : 'Create Team Workspace DB'}
               </button>
             </div>
 
@@ -673,15 +673,15 @@ export const SessionReconnectScreen: React.FC<SessionReconnectProps> = ({
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3">
           <img
-            src="/newmail-logo.png"
-            alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
-            className="h-10 w-auto shrink-0 rounded-lg object-contain bg-white"
+            src="/teamworkspace-logo.png"
+            alt="TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker"
+            className="h-8 w-auto self-start shrink-0 object-contain bg-white"
           />
           <div>
             <h1 className="text-lg font-bold text-slate-900">Resume your session</h1>
-            <p className="text-xs text-slate-500">NewMail.store &middot; Team Operations &amp; Contact Directory</p>
+            <p className="text-xs text-slate-500">TeamWorkspace.site &middot; Team Operations &amp; Contact Directory</p>
           </div>
         </div>
 

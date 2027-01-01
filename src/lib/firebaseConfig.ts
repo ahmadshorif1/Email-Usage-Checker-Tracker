@@ -1,7 +1,7 @@
 const isLiveCustomDomain =
   typeof window !== 'undefined' &&
-  (window.location.hostname === 'www.newmail.store' ||
-    window.location.hostname === 'newmail.store');
+  (window.location.hostname === 'www.teamworkspace.site' ||
+    window.location.hostname === 'teamworkspace.site');
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyCX-b3GsvJxzK6oXx8PjYPVon5uVYxsPPE',

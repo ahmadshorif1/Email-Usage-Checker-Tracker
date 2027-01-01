@@ -1030,7 +1030,7 @@ export default function App() {
         <div className="flex flex-col items-center gap-3">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-700" />
           <p className="text-sm font-medium text-slate-600">
-            Synchronizing with Email_Usage_Checker_DB...
+            Synchronizing with Team Workspace...
           </p>
         </div>
       </div>
@@ -1053,9 +1053,9 @@ export default function App() {
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-slate-200 bg-white">
         <div className="flex h-16 items-center border-b border-slate-100 px-4">
           <img
-            src="/newmail-logo.png"
-            alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
-            className="h-12 w-auto max-w-full shrink-0 object-contain bg-white"
+            src="/teamworkspace-logo.png"
+            alt="TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker"
+            className="h-8 w-auto max-w-full shrink-0 object-contain bg-white"
           />
         </div>
 
@@ -1115,9 +1115,9 @@ export default function App() {
             <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
               <div className="flex items-center min-w-0">
                 <img
-                  src="/newmail-logo.png"
-                  alt="NewMail.store — Team Operations, Contact Directory & Work Tracker"
-                  className="h-11 w-auto max-w-full shrink-0 object-contain bg-white"
+                  src="/teamworkspace-logo.png"
+                  alt="TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker"
+                  className="h-7 w-auto max-w-full shrink-0 object-contain bg-white"
                 />
               </div>
               <button

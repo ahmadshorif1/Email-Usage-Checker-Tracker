@@ -19,7 +19,7 @@ const POLAR_SANDBOX_API_BASE = 'https://sandbox-api.polar.sh/v1';
 
 const DEFAULT_PROJECT_ID = 'email-usage-checker---tracker';
 const DEFAULT_SPREADSHEET_ID = '1D0k9QmJIEthteXby0loXJgkJFWSBxCD2ViCoo227mAU';
-const DEFAULT_APP_URL = 'https://www.newmail.store';
+const DEFAULT_APP_URL = 'https://www.teamworkspace.site';
 const PRO_DURATION_DAYS = 30;
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB cap
 const WEBHOOK_TOLERANCE_SECONDS = 300; // 5 minute replay window
@@ -1661,7 +1661,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
           const isUnavailable = /unavailable|not allowed|review|payout|disabled/i.test(detail);
           res.status(502).json({
             error: isUnavailable
-              ? `${detail} You can still pay in BDT via UddoktaPay or contact support@newmail.store.`
+              ? `${detail} You can still pay in BDT via UddoktaPay or contact support@teamworkspace.site.`
               : detail,
           });
           return;

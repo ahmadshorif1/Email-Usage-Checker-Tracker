@@ -1,6 +1,6 @@
 {
-  "name": "NewMail.store — Team Operations, Contact Directory & Work Tracker",
-  "short_name": "NewMail.store",
+  "name": "TeamWorkspace.site — Team Operations, Contact Directory & Work Tracker",
+  "short_name": "TeamWorkspace.site",
   "description": "Organize team contacts by department, prevent duplicate outreach, track daily work hours, and manage role-based workspace operations in your private Google Sheet.",
   "start_url": "/",
   "display": "standalone",

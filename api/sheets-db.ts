@@ -1073,7 +1073,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
           message: 'Synchronized.',
           data: {
             spreadsheetId: canViewSheet ? meta.spreadsheetId : 'PRIVATE',
-            spreadsheetTitle: meta.properties?.title || 'NewMail.store Team Workspace',
+            spreadsheetTitle: meta.properties?.title || 'TeamWorkspace.site Team Workspace',
             spreadsheetUrl: canViewSheet ? rawUrl : '',
             users: rawUsers,
             sectors: sectorsWithDefaults,
@@ -1103,7 +1103,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       const visibleSettings = settings
         .filter((s) => s.key !== 'SHEET_VIEWER_EMAILS')
         .map((s) =>
-          s.key === 'APP_NAME' ? { ...s, value: 'NewMail.store Team Workspace' } : s
+          s.key === 'APP_NAME' ? { ...s, value: 'TeamWorkspace.site Team Workspace' } : s
         );
 
       res.status(200).json({
@@ -1112,7 +1112,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
         message: 'Synchronized.',
         data: {
           spreadsheetId: 'PRIVATE',
-          spreadsheetTitle: 'NewMail.store Team Workspace',
+          spreadsheetTitle: 'TeamWorkspace.site Team Workspace',
           spreadsheetUrl: '',
           users: visibleUsers,
           sectors: visibleSectors,

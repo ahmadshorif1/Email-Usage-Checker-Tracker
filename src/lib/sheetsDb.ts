@@ -101,7 +101,7 @@ export const INITIAL_SECTORS: Array<{ name: string; description: string }> = [
 export const DEFAULT_SETTINGS: Array<{ key: string; value: string; description: string }> = [
   {
     key: 'APP_NAME',
-    value: 'NewMail.store Team Workspace',
+    value: 'TeamWorkspace.site Team Workspace',
     description: 'Display name shown across headers and exports.',
   },
   {
@@ -425,8 +425,8 @@ async function formatHeaderRows(
 }
 
 /**
- * Create a brand-new central spreadsheet named Email_Usage_Checker_DB
- * with all 5 worksheets, formatted headers, initial 9 sectors, default settings,
+ * Create a brand-new central spreadsheet named Team_Workspace_DB
+ * with all worksheets, formatted headers, initial 7 departments, default settings,
  * and the creating Google account added as the initial ACTIVE ADMIN.
  */
 export async function createDatabaseSpreadsheet(
@@ -434,7 +434,7 @@ export async function createDatabaseSpreadsheet(
   creatorEmail: string,
   creatorDisplayName: string
 ): Promise<{ spreadsheetId: string; spreadsheetUrl: string; title: string }> {
-  const title = 'Email_Usage_Checker_DB';
+  const title = 'Team_Workspace_DB';
   const orderedTabs = [
     SHEET_NAMES.USERS,
     SHEET_NAMES.SECTORS,
@@ -503,7 +503,7 @@ export async function createDatabaseSpreadsheet(
     'INITIALIZED',
     normalizedCreator,
     now,
-    'Created Email_Usage_Checker_DB spreadsheet and registered initial administrator.',
+    'Created Team_Workspace_DB spreadsheet and registered initial administrator.',
   ];
 
   await batchWriteValues(created.spreadsheetId, accessToken, [
@@ -720,7 +720,7 @@ export async function loadDatabaseSnapshot(
 
   return {
     spreadsheetId: meta.spreadsheetId,
-    spreadsheetTitle: meta.properties?.title || 'Email_Usage_Checker_DB',
+    spreadsheetTitle: meta.properties?.title || 'Team_Workspace_DB',
     spreadsheetUrl:
       meta.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${meta.spreadsheetId}/edit`,
     users: parseUsers(data.valueRanges?.[0]?.values || []),

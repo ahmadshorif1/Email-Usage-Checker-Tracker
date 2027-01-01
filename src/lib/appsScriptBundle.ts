@@ -33,7 +33,7 @@ export const APPS_SCRIPT_FILES: GasSourceFile[] = [
  *   - GOOGLE_OAUTH_CLIENT_ID
  */
 const APP_CONFIG = {
-  APP_NAME: 'NewMail.store Team Workspace',
+  APP_NAME: 'TeamWorkspace.site Team Workspace',
   TAGLINE: 'Organize Team Contacts. Track Daily Work. Prevent Double Outreach.',
   CACHE_TTL_SECONDS: 300,
   LOCK_TIMEOUT_MS: 15000,
@@ -591,7 +591,7 @@ function include(filename) {
 ];
 
 export const DEPLOYMENT_STEPS = [
-  'Create a new Google Spreadsheet named Email_Usage_Checker_DB and copy its Spreadsheet ID from the URL.',
+  'Create a new Google Spreadsheet named Team_Workspace_DB and copy its Spreadsheet ID from the URL.',
   'Open https://script.google.com/ and create a new project using the modular files listed below.',
   'In Project Settings > Script Properties, add SPREADSHEET_ID and GOOGLE_OAUTH_CLIENT_ID.',
   'Configure your Google Cloud project OAuth Consent Screen and Web OAuth Client ID with the deployed Apps Script origin.',
